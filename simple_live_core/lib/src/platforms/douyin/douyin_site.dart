@@ -34,21 +34,22 @@ class DouyinSite implements LiveSite {
     "User-Agent": DouyinRequestParams.kDefaultUserAgent,
   };
 
-  Future<Map<String, dynamic>> getRequestHeaders() async {
+  Future<Map<String, dynamic>> getRequestHeaders({
+    bool search = false,
+  }) async {
     try {
-      if (_cookie.isNotEmpty && _cookie.contains('ttwid')) {
-        headers['cookie'] = _cookie;
-        return headers;
-      }
+      var resCookie = '';
       var head = await HttpClient.instance.head("https://live.douyin.com", header: headers);
       head.headers["set-cookie"]?.forEach((element) {
         var cookie = element.split(";")[0];
         if (cookie.contains("ttwid")) {
-          final newCookie = '$cookie; $_cookie';
-          headers['cookie'] = newCookie;
+          resCookie = cookie;
         }
       });
-      return headers;
+      if (search && _cookie.isNotEmpty) {
+        resCookie = '$resCookie; $_cookie';
+      }
+      return {...headers, 'cookie': resCookie};
     } catch (e) {
       CoreLog.error(e);
       return headers;
@@ -518,7 +519,7 @@ class DouyinSite implements LiveSite {
       //     CoreLog.error("未找到 ao 流 $e");
       //   }
     }
-    qualities.removeWhere((item) => item.quality == '原画');
+    // qualities.removeWhere((item) => item.quality == '原画');
     qualities.sort((a, b) => b.sort.compareTo(a.sort));
     return qualities;
   }
@@ -567,7 +568,7 @@ class DouyinSite implements LiveSite {
       "webid": "7382872326016435738",
     });
     var requlestUrl = uri.toString();
-    var headResp = await getRequestHeaders();
+    var headResp = await getRequestHeaders(search: true);
     var dyCookie = headResp['cookie'];
     var result = await HttpClient.instance.getJson(
       requlestUrl,
