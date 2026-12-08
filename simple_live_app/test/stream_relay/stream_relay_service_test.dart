@@ -449,7 +449,9 @@ void main() {
       ..renewLead = const Duration(milliseconds: 200)
       ..prefetchHold = const Duration(seconds: 3)
       ..readTimeout = const Duration(seconds: 5)
-      ..keyframeWaitTimeout = const Duration(milliseconds: 500);
+      // 预取会提前 ttl-lead 取到直链，接续段实际寿命约 400ms；
+      // 超时须短于它，否则段先被 CDN 掐断、超时永远触发不了。
+      ..keyframeWaitTimeout = const Duration(milliseconds: 300);
     addTearDown(relay.shutdown);
 
     final relayUrl = await relay.register(url: cdn.url, renew: _renewContext(cdn.url));

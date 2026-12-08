@@ -453,7 +453,7 @@ class _RelayPipe {
     if (retryAt != null && now.isBefore(retryAt)) {
       return;
     }
-    if (now.difference(segment.startedAt) + session.service.renewLead >= session.service.streamTtl) {
+    if (now.difference(segment.acquiredAt) + session.service.renewLead >= session.service.streamTtl) {
       _prefetchRetryAt = null;
       _prefetch = _Prefetch(_acquire(), createdAt: now);
     }
@@ -651,7 +651,13 @@ class _Segment {
   final _Upstream upstream;
   StreamIterator<List<int>> get iterator => upstream.iterator;
   final FlvDemuxer demuxer;
+
+  /// 开始读取这条流的时刻（接续等关键帧的超时从这里起算）。
   final DateTime startedAt;
+
+  /// 拿到这条直链的时刻。斗鱼直链的寿命从取流时刻起算：预取来的直链
+  /// 可能比开始读取早数秒，预取排期必须按它，否则会低估已消耗的寿命。
+  DateTime get acquiredAt => upstream.acquiredAt;
 
   /// 是否为接续段。首段原样转发上游字节块；接续段需要在 tag 边界上裁剪。
   final bool continuation;
@@ -664,9 +670,12 @@ class _Segment {
 }
 
 class _Upstream {
-  _Upstream(this.iterator);
+  _Upstream(this.iterator) : acquiredAt = DateTime.now();
 
   final StreamIterator<List<int>> iterator;
+
+  /// 拿到这条直链的时刻（直链寿命起点）。
+  final DateTime acquiredAt;
   bool _closed = false;
 
   Future<void> close() async {
