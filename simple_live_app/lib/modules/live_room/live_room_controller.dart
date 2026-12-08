@@ -669,6 +669,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       }
       await getPlayUrl(loadToken: token);
     } catch (e) {
+      if (token != _roomLoadToken) {
+        return; // 已被新一轮加载取代：失败不再打扰用户
+      }
       Log.logPrint(e);
       SmartDialog.showToast("无法读取播放清晰度");
     }
@@ -711,10 +714,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       mediaErrorRetryCount = 0;
       await initPlaylist();
     } catch (e) {
-      Log.logPrint(e);
-      if (token == _roomLoadToken) {
-        SmartDialog.showToast("无法读取播放地址");
+      if (token != _roomLoadToken) {
+        return; // 已被新一轮加载取代：失败不再打扰用户
       }
+      Log.logPrint(e);
+      SmartDialog.showToast("无法读取播放地址");
     }
   }
 
@@ -919,10 +923,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       }
       superChats.addAll(sc);
     } catch (e) {
-      Log.logPrint(e);
-      if (token == _roomLoadToken) {
-        addSysMsg("SC读取失败");
+      if (token != _roomLoadToken) {
+        return; // 已被新一轮加载取代：失败不再打扰用户
       }
+      Log.logPrint(e);
+      addSysMsg("SC读取失败");
     }
   }
 
