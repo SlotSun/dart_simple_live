@@ -76,7 +76,12 @@ class StreamRelayService extends GetxService {
     StreamRenewContext? renew,
     Map<String, String>? headers,
   }) async {
+    final generation = _serverGeneration;
     await _ensureServer();
+    if (generation != _serverGeneration) {
+      // 等待绑定期间服务被关闭/重建：本次登记作废，交给上层回退直链。
+      throw StateError("续流中转服务已关闭");
+    }
     final token = const Uuid().v4().replaceAll("-", "");
     _sessions[token] = _RelaySession(this, token, url, renew, headers);
     return "http://127.0.0.1:$_port/s/$token.flv";

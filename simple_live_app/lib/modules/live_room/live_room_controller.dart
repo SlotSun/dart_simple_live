@@ -115,6 +115,12 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   /// 中转登记的代际号：刷新地址期间又发生一轮刷新时，丢弃上一轮的登记。
   int _relayGeneration = 0;
 
+  /// 房间加载令牌：每次换房/重新加载单调递增，作废在途的旧取流。
+  int _roomLoadToken = 0;
+
+  /// 续流登记时的「强制 HTTPS」快照：登记与续流共用同一个值。
+  bool _renewForceHttps = false;
+
   Map<String, String>? playHeaders;
 
   /// 当前线路
@@ -551,6 +557,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
   /// 加载直播间信息
   void loadData() async {
+    // 每次加载推进房间令牌：在途的旧取流/清晰度读取全部作废。
+    _roomLoadToken += 1;
     try {
       SmartDialog.showLoading(msg: "");
       loadError.value = false;
@@ -613,14 +621,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
   /// 初始化播放器
   void getPlayQualities() async {
-    final requestRoomId = roomId;
-    final requestSiteId = site.id;
+    final loadToken = _roomLoadToken;
     currentQuality = -1;
 
     try {
       var playQualities = await site.liveSite.getPlayQualities(detail: detail.value!);
 
-      if (roomId != requestRoomId || site.id != requestSiteId) {
+      if (loadToken != _roomLoadToken) {
         // 读取期间已切换房间：结果作废，交给新房间自己的读取。
         return;
       }
@@ -630,7 +637,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       }
       qualities.assignAll(playQualities);
       var qualityLevel = await getQualityLevel();
-      if (roomId != requestRoomId || site.id != requestSiteId) {
+      if (loadToken != _roomLoadToken) {
         return;
       }
       if (qualityLevel == 2) {
@@ -665,13 +672,12 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   }
 
   Future<void> getPlayUrl() async {
-    final requestRoomId = roomId;
-    final requestSiteId = site.id;
+    final loadToken = _roomLoadToken;
     currentQualityInfo.value = qualities[currentQuality].quality;
     currentLineInfo.value = "";
     currentLineIndex = -1;
     var playUrl = await site.liveSite.getPlayUrls(detail: detail.value!, quality: qualities[currentQuality]);
-    if (roomId != requestRoomId || site.id != requestSiteId) {
+    if (loadToken != _roomLoadToken) {
       // 取流期间已切换房间：丢弃这次结果，避免把旧房间的播放列表打开。
       return;
     }
@@ -699,7 +705,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     final quality = qualities[currentQuality];
     // 快照「强制 HTTPS」口径：登记与续流共用同一个值，避免播放中途改设置
     // 导致首连 https、续流 http。
-    final forceHttps = AppSettingsController.instance.playerForceHttps.value;
+    _renewForceHttps = AppSettingsController.instance.playerForceHttps.value;
+    final forceHttps = _renewForceHttps;
     return List.generate(playUrls.length, (line) {
       return StreamRenewContext(
         roomId: roomDetail.roomId,
@@ -778,7 +785,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     }
 
     final relay = StreamRelayService.instance;
-    final forceHttps = AppSettingsController.instance.playerForceHttps.value;
+    final forceHttps = _renewForceHttps;
     final registered = <String>[];
     for (var i = 0; i < urls.length && i < renewContexts.length; i++) {
       final renew = renewContexts[i];
@@ -1478,6 +1485,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       return;
     }
 
+    // 切换房间立即作废在途取流（含 A→B→A 这种房间值相同的场景）。
+    _roomLoadToken += 1;
     rxSite.value = site;
     rxRoomId.value = roomId;
 
