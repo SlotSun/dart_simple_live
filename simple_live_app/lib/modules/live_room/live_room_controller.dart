@@ -604,7 +604,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       liveStatus.value = detail.value!.status || detail.value!.isRecord;
       followUserBlock.value = FollowBlockService.instance.getBlock(siteId: site.id, roomId: roomId);
       if (liveStatus.value) {
-        getSuperChatMessage();
+        getSuperChatMessage(loadToken: loadToken);
         getPlayQualities(loadToken: loadToken);
         addSysMsg("开始连接弹幕服务器");
         initDanmau();
@@ -614,6 +614,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
         addSysMsg("当前主播未开播，正在轮播录像");
       }
     } catch (e) {
+      if (loadToken != _roomLoadToken) {
+        // 已被新的加载取代：旧错误不要覆盖新房间的状态。
+        return;
+      }
       Log.logPrint(e);
       //SmartDialog.showToast(e.toString());
       loadError.value = true;
@@ -621,7 +625,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
         error = e;
       }
     } finally {
-      SmartDialog.dismiss(status: SmartStatus.loading);
+      // 只有当前加载才能收起加载框，别把新一轮的加载框顺手关掉。
+      if (loadToken == _roomLoadToken) {
+        SmartDialog.dismiss(status: SmartStatus.loading);
+      }
     }
   }
 
@@ -682,26 +689,33 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
   Future<void> getPlayUrl({int? loadToken}) async {
     final token = loadToken ?? _roomLoadToken;
-    currentQualityInfo.value = qualities[currentQuality].quality;
-    currentLineInfo.value = "";
-    currentLineIndex = -1;
-    var playUrl = await site.liveSite.getPlayUrls(detail: detail.value!, quality: qualities[currentQuality]);
-    if (token != _roomLoadToken) {
-      // 取流期间已切换房间：丢弃这次结果，避免把旧房间的播放列表打开。
-      return;
+    try {
+      currentQualityInfo.value = qualities[currentQuality].quality;
+      currentLineInfo.value = "";
+      currentLineIndex = -1;
+      var playUrl = await site.liveSite.getPlayUrls(detail: detail.value!, quality: qualities[currentQuality]);
+      if (token != _roomLoadToken) {
+        // 取流期间已切换房间：丢弃这次结果，避免把旧房间的播放列表打开。
+        return;
+      }
+      if (playUrl.urls.isEmpty) {
+        SmartDialog.showToast("无法读取播放地址");
+        return;
+      }
+      playUrls.assignAll(playUrl.urls); // 深拷贝
+      playHeaders = playUrl.headers;
+      _playUrlRenewContexts = _buildRenewContexts();
+      currentLineIndex = 0;
+      currentLineInfo.value = "线路${currentLineIndex + 1}";
+      //重置错误次数
+      mediaErrorRetryCount = 0;
+      await initPlaylist();
+    } catch (e) {
+      Log.logPrint(e);
+      if (token == _roomLoadToken) {
+        SmartDialog.showToast("无法读取播放地址");
+      }
     }
-    if (playUrl.urls.isEmpty) {
-      SmartDialog.showToast("无法读取播放地址");
-      return;
-    }
-    playUrls.assignAll(playUrl.urls); // 深拷贝
-    playHeaders = playUrl.headers;
-    _playUrlRenewContexts = _buildRenewContexts();
-    currentLineIndex = 0;
-    currentLineInfo.value = "线路${currentLineIndex + 1}";
-    //重置错误次数
-    mediaErrorRetryCount = 0;
-    await initPlaylist();
   }
 
   /// 斗鱼直链 300 秒后会被 CDN 主动断开，为每条线路登记续流上下文，
@@ -895,13 +909,20 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   }
 
   /// 读取SC
-  void getSuperChatMessage() async {
+  void getSuperChatMessage({int? loadToken}) async {
+    final token = loadToken ?? _roomLoadToken;
     try {
       var sc = await site.liveSite.getSuperChatMessage(roomId: detail.value!.roomId);
+      if (token != _roomLoadToken) {
+        // 读取期间已切换房间：旧房间的 SC 不要写进新房间。
+        return;
+      }
       superChats.addAll(sc);
     } catch (e) {
       Log.logPrint(e);
-      addSysMsg("SC读取失败");
+      if (token == _roomLoadToken) {
+        addSysMsg("SC读取失败");
+      }
     }
   }
 
