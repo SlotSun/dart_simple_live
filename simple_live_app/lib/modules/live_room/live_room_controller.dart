@@ -559,11 +559,17 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   void loadData() async {
     // 每次加载推进房间令牌：在途的旧取流/清晰度读取全部作废。
     _roomLoadToken += 1;
+    final loadToken = _roomLoadToken;
     try {
       SmartDialog.showLoading(msg: "");
       loadError.value = false;
       addSysMsg("正在读取直播间信息");
-      detail.value = await site.liveSite.getRoomDetail(roomId: roomId);
+      final roomDetail = await site.liveSite.getRoomDetail(roomId: roomId);
+      if (loadToken != _roomLoadToken) {
+        // 期间又发生了新的加载（换房/重试）：本次结果作废，不要写回旧详情。
+        return;
+      }
+      detail.value = roomDetail;
 
       if (site.id == Constant.kDouyin) {
         // 1.6.0之前收藏的WebRid
@@ -599,7 +605,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       followUserBlock.value = FollowBlockService.instance.getBlock(siteId: site.id, roomId: roomId);
       if (liveStatus.value) {
         getSuperChatMessage();
-        getPlayQualities();
+        getPlayQualities(loadToken: loadToken);
         addSysMsg("开始连接弹幕服务器");
         initDanmau();
         liveDanmaku.start(detail.value?.danmakuData);
@@ -620,14 +626,17 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   }
 
   /// 初始化播放器
-  void getPlayQualities() async {
-    final loadToken = _roomLoadToken;
+  ///
+  /// [loadToken] 由 [loadData] 传入，保证同一次加载的下游取流使用同一个
+  /// 令牌；用户手动换清晰度等场景不传，取当前令牌。
+  void getPlayQualities({int? loadToken}) async {
+    final token = loadToken ?? _roomLoadToken;
     currentQuality = -1;
 
     try {
       var playQualities = await site.liveSite.getPlayQualities(detail: detail.value!);
 
-      if (loadToken != _roomLoadToken) {
+      if (token != _roomLoadToken) {
         // 读取期间已切换房间：结果作废，交给新房间自己的读取。
         return;
       }
@@ -637,7 +646,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       }
       qualities.assignAll(playQualities);
       var qualityLevel = await getQualityLevel();
-      if (loadToken != _roomLoadToken) {
+      if (token != _roomLoadToken) {
         return;
       }
       if (qualityLevel == 2) {
@@ -651,7 +660,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
         int middle = (playQualities.length / 2).floor();
         currentQuality = middle;
       }
-      await getPlayUrl();
+      await getPlayUrl(loadToken: token);
     } catch (e) {
       Log.logPrint(e);
       SmartDialog.showToast("无法读取播放清晰度");
@@ -671,13 +680,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     return qualityLevel;
   }
 
-  Future<void> getPlayUrl() async {
-    final loadToken = _roomLoadToken;
+  Future<void> getPlayUrl({int? loadToken}) async {
+    final token = loadToken ?? _roomLoadToken;
     currentQualityInfo.value = qualities[currentQuality].quality;
     currentLineInfo.value = "";
     currentLineIndex = -1;
     var playUrl = await site.liveSite.getPlayUrls(detail: detail.value!, quality: qualities[currentQuality]);
-    if (loadToken != _roomLoadToken) {
+    if (token != _roomLoadToken) {
       // 取流期间已切换房间：丢弃这次结果，避免把旧房间的播放列表打开。
       return;
     }
