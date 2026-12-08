@@ -61,6 +61,7 @@ class StreamRelayService extends GetxService {
 
   HttpServer? _server;
   Future<HttpServer>? _serverFuture;
+  int _serverGeneration = 0;
   int _port = 0;
   final Map<String, _RelaySession> _sessions = {};
 
@@ -101,6 +102,7 @@ class StreamRelayService extends GetxService {
       session.dispose();
     }
     _sessions.clear();
+    _serverGeneration += 1; // 作废仍在途的绑定
     final server = _server;
     _server = null;
     _serverFuture = null;
@@ -115,12 +117,17 @@ class StreamRelayService extends GetxService {
     if (existing != null) {
       return Future.value(existing);
     }
-    return _serverFuture ??= _bindServer();
+    return _serverFuture ??= _bindServer(_serverGeneration);
   }
 
-  Future<HttpServer> _bindServer() async {
+  Future<HttpServer> _bindServer(int generation) async {
     try {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      if (generation != _serverGeneration) {
+        // 绑定期间服务已关闭（或已重建）：把新端口关掉，不要复活。
+        await server.close(force: true);
+        throw StateError("续流中转服务已关闭");
+      }
       server.listen(
         _handleRequest,
         onError: (Object e) => Log.d("[relay] 中转服务异常: $e"),
@@ -130,7 +137,9 @@ class StreamRelayService extends GetxService {
       Log.i("[relay] 续流中转服务已启动: http://127.0.0.1:$_port");
       return server;
     } catch (e) {
-      _serverFuture = null; // 绑定失败允许下次重试
+      if (generation == _serverGeneration) {
+        _serverFuture = null; // 允许下次重试；已换代时不要动新 Future
+      }
       rethrow;
     }
   }

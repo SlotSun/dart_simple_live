@@ -613,17 +613,26 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
   /// 初始化播放器
   void getPlayQualities() async {
+    final requestRoomId = roomId;
+    final requestSiteId = site.id;
     currentQuality = -1;
 
     try {
       var playQualities = await site.liveSite.getPlayQualities(detail: detail.value!);
 
+      if (roomId != requestRoomId || site.id != requestSiteId) {
+        // 读取期间已切换房间：结果作废，交给新房间自己的读取。
+        return;
+      }
       if (playQualities.isEmpty) {
         SmartDialog.showToast("无法读取播放清晰度");
         return;
       }
       qualities.assignAll(playQualities);
       var qualityLevel = await getQualityLevel();
+      if (roomId != requestRoomId || site.id != requestSiteId) {
+        return;
+      }
       if (qualityLevel == 2) {
         //最高
         currentQuality = 0;
@@ -656,10 +665,16 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   }
 
   Future<void> getPlayUrl() async {
+    final requestRoomId = roomId;
+    final requestSiteId = site.id;
     currentQualityInfo.value = qualities[currentQuality].quality;
     currentLineInfo.value = "";
     currentLineIndex = -1;
     var playUrl = await site.liveSite.getPlayUrls(detail: detail.value!, quality: qualities[currentQuality]);
+    if (roomId != requestRoomId || site.id != requestSiteId) {
+      // 取流期间已切换房间：丢弃这次结果，避免把旧房间的播放列表打开。
+      return;
+    }
     if (playUrl.urls.isEmpty) {
       SmartDialog.showToast("无法读取播放地址");
       return;
@@ -682,6 +697,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     }
     final roomDetail = detail.value!;
     final quality = qualities[currentQuality];
+    // 快照「强制 HTTPS」口径：登记与续流共用同一个值，避免播放中途改设置
+    // 导致首连 https、续流 http。
+    final forceHttps = AppSettingsController.instance.playerForceHttps.value;
     return List.generate(playUrls.length, (line) {
       return StreamRenewContext(
         roomId: roomDetail.roomId,
@@ -693,9 +711,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
             detail: roomDetail,
             quality: quality,
           );
-          // 与首次登记保持同一口径：续流也按当前的「强制 HTTPS」设置改写，
-          // 否则开启该设置时首连走 https、续流却退回 http。
-          if (!AppSettingsController.instance.playerForceHttps.value) {
+          if (!forceHttps) {
             return fresh.urls;
           }
           return fresh.urls.map((url) => url.replaceAll("http://", "https://")).toList();
@@ -1479,7 +1495,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
     // 停止播放
     await player.stop();
-    // 旧房间的中转会话不再有消费者，立即回收，避免管道空转。
+    // 旧房间的中转会话不再有消费者，立即回收；同时推进代际号，
+    // 让仍在途的旧取流/登记全部作废。
+    _relayGeneration += 1;
     _releaseRelaySessions();
 
     // 刷新信息
@@ -1535,6 +1553,7 @@ ${error?.stackTrace}''');
     DanmakuEmoticonRenderer.clearCache();
     rustDanmakuMask.dispose();
     _unregisterHotkey();
+    _relayGeneration += 1;
     _releaseRelaySessions();
     super.onClose();
   }
