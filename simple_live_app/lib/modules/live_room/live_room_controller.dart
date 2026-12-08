@@ -31,6 +31,7 @@ import 'package:simple_live_app/services/follow_block_service.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_app/services/hot_key_service.dart';
+import 'package:simple_live_app/services/stream_relay/stream_relay_service.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
 import 'package:simple_live_app/widgets/follow_user_item.dart';
 import 'package:simple_live_app/widgets/superchat_card.dart';
@@ -94,6 +95,25 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
   /// 线路数据
   RxList<String> playUrls = RxList<String>();
+
+  /// 下发给播放器的地址（与 [playUrls] 一一对应）。
+  ///
+  /// 斗鱼的直链带 300 秒硬寿命，由 [buildPlayerUrls] 替换为本地续流中转地址，
+  /// 播放器实际拉的是中转流；[playUrls] 始终保留真实直链，供线路列表等界面
+  /// 展示使用。
+  List<String> playerUrls = [];
+
+  /// 每条线路的续流上下文（与 [playUrls] 一一对应），平台不支持续流时为 null。
+  ///
+  /// 这里只登记「房间 + 清晰度 + 线路 + 取流入口」，中转到期时自己调
+  /// core 重新取流。
+  List<StreamRenewContext>? _playUrlRenewContexts;
+
+  /// 本控制器登记的续流会话（本地中转地址），换流与销毁时统一回收。
+  final List<String> _relaySessions = [];
+
+  /// 中转登记的代际号：刷新地址期间又发生一轮刷新时，丢弃上一轮的登记。
+  int _relayGeneration = 0;
 
   Map<String, String>? playHeaders;
 
@@ -646,11 +666,38 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     }
     playUrls.assignAll(playUrl.urls); // 深拷贝
     playHeaders = playUrl.headers;
+    _playUrlRenewContexts = _buildRenewContexts();
     currentLineIndex = 0;
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     //重置错误次数
     mediaErrorRetryCount = 0;
     initPlaylist();
+  }
+
+  /// 斗鱼直链 300 秒后会被 CDN 主动断开，为每条线路登记续流上下文，
+  /// 交给中转在到期前自行重取；其余平台不经过中转。
+  List<StreamRenewContext>? _buildRenewContexts() {
+    if (site.id != Constant.kDouyu) {
+      return null;
+    }
+    final roomDetail = detail.value!;
+    final quality = qualities[currentQuality];
+    return List.generate(playUrls.length, (line) {
+      return StreamRenewContext(
+        roomId: roomDetail.roomId,
+        quality: quality.quality,
+        line: line,
+        fetchUrls: () async {
+          // 同一清晰度的线路顺序由 core 按同一份 cdns 稳定返回，
+          // 下标与起播时一一对应，续流仍落在同一条 CDN 上。
+          final fresh = await site.liveSite.getPlayUrls(
+            detail: roomDetail,
+            quality: quality,
+          );
+          return fresh.urls;
+        },
+      );
+    });
   }
 
   void changePlayLine(int index) {
@@ -664,7 +711,16 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     errorMsg.value = "";
 
-    final mediaList = playUrls.map((url) {
+    // 斗鱼等平台的直链带硬性寿命（300 秒后 CDN 主动断开），先包一层本地
+    // 续流中转，把「每 5 分钟断一次」变成一条对播放器不中断的流。
+    await buildPlayerUrls();
+
+    final mediaList = playerUrls.map((url) {
+      if (StreamRelayService.instance.isRelayUrl(url)) {
+        // 中转地址是本地 http：不参与「强制 https」改写，也不带平台防盗链头
+        //（这些请求头由中转服务补在上游连接上）。
+        return Media(url);
+      }
       var finalUrl = url;
       if (AppSettingsController.instance.playerForceHttps.value) {
         finalUrl = finalUrl.replaceAll("http://", "https://");
@@ -676,6 +732,62 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     await initializePlayer();
 
     await player.open(Playlist(mediaList));
+  }
+
+  /// 刷新 [playerUrls]：可续流的线路替换为本地中转地址，其余保持直链。
+  ///
+  /// 中转起不来的单条线路直接退回直链——最坏结果只是断流问题照旧，
+  /// 不影响这次播放。
+  Future<void> buildPlayerUrls() async {
+    final generation = ++_relayGeneration;
+    _releaseRelaySessions();
+
+    final urls = List<String>.from(playUrls);
+    playerUrls = urls;
+
+    final renewContexts = _playUrlRenewContexts;
+    if (renewContexts == null) {
+      return;
+    }
+
+    final relay = StreamRelayService.instance;
+    final forceHttps = AppSettingsController.instance.playerForceHttps.value;
+    final registered = <String>[];
+    for (var i = 0; i < urls.length && i < renewContexts.length; i++) {
+      final renew = renewContexts[i];
+      try {
+        final upstreamUrl = forceHttps ? urls[i].replaceAll("http://", "https://") : urls[i];
+        final localUrl = await relay.register(
+          url: upstreamUrl,
+          renew: renew,
+          headers: playHeaders,
+        );
+        urls[i] = localUrl;
+        registered.add(localUrl);
+      } catch (e) {
+        Log.logPrint(e);
+      }
+    }
+
+    if (generation != _relayGeneration) {
+      // 期间又刷新过一轮：这批会话已作废，立即回收避免泄漏。
+      for (final url in registered) {
+        relay.release(url);
+      }
+      return;
+    }
+    _relaySessions.addAll(registered);
+  }
+
+  /// 回收本控制器登记的续流会话（断开上游连接，释放端口资源）。
+  ///
+  /// 释放后播放器若还持着旧中转地址，请求会拿到 404，等同一次流结束，
+  /// 走 [mediaEnd] 的正常重试路径。
+  void _releaseRelaySessions() {
+    for (final url in _relaySessions) {
+      StreamRelayService.instance.release(url);
+    }
+    _relaySessions.clear();
   }
 
   void setPlayer() async {
@@ -1409,6 +1521,7 @@ ${error?.stackTrace}''');
     DanmakuEmoticonRenderer.clearCache();
     rustDanmakuMask.dispose();
     _unregisterHotkey();
+    _releaseRelaySessions();
     super.onClose();
   }
 }
