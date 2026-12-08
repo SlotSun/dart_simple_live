@@ -60,6 +60,7 @@ class StreamRelayService extends GetxService {
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
   HttpServer? _server;
+  Future<HttpServer>? _serverFuture;
   int _port = 0;
   final Map<String, _RelaySession> _sessions = {};
 
@@ -102,24 +103,36 @@ class StreamRelayService extends GetxService {
     _sessions.clear();
     final server = _server;
     _server = null;
+    _serverFuture = null;
     _port = 0;
     await server?.close(force: true);
   }
 
-  Future<HttpServer> _ensureServer() async {
+  /// 并发登记共享同一次绑定：两个同时到达的 [register] 不能各绑一个端口，
+  /// 否则后者的地址会覆盖前者，前一个端口泄漏且不再满足 [isRelayUrl]。
+  Future<HttpServer> _ensureServer() {
     final existing = _server;
     if (existing != null) {
-      return existing;
+      return Future.value(existing);
     }
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    server.listen(
-      _handleRequest,
-      onError: (Object e) => Log.d("[relay] 中转服务异常: $e"),
-    );
-    _server = server;
-    _port = server.port;
-    Log.i("[relay] 续流中转服务已启动: http://127.0.0.1:$_port");
-    return server;
+    return _serverFuture ??= _bindServer();
+  }
+
+  Future<HttpServer> _bindServer() async {
+    try {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen(
+        _handleRequest,
+        onError: (Object e) => Log.d("[relay] 中转服务异常: $e"),
+      );
+      _server = server;
+      _port = server.port;
+      Log.i("[relay] 续流中转服务已启动: http://127.0.0.1:$_port");
+      return server;
+    } catch (e) {
+      _serverFuture = null; // 绑定失败允许下次重试
+      rethrow;
+    }
   }
 
   void _handleRequest(HttpRequest request) async {
@@ -166,6 +179,7 @@ class StreamRenewContext {
     required this.quality,
     required this.line,
     required Future<List<String>> Function() fetchUrls,
+    this.host,
   }) : _fetchUrls = fetchUrls;
 
   /// 房间号（日志用）。
@@ -177,17 +191,31 @@ class StreamRenewContext {
   /// 线路下标，与注册时 `urls` 的顺序一致。
   final int line;
 
+  /// 登记时这条线路的 CDN 主机名。
+  ///
+  /// 重取结果的线路顺序可能变（某条 CDN 本次取流失败会被跳过），
+  /// 只按下标续流会悄悄换线；有主机名时优先按主机名找回同一条 CDN。
+  final String? host;
+
   /// 重新取流的入口：返回该清晰度下的全部线路地址。
   final Future<List<String>> Function() _fetchUrls;
 
   /// 取回本线路的新直链。
   ///
-  /// 线路顺序由 core 按同一份 cdns 稳定排序，正常情况下下标一一对应；
-  /// 线路数变少时退回第一条，至少保证拿到同清晰度的可用直链。
+  /// 优先按 [host] 找回同一条 CDN；没有主机名或主机名缺席时按线路下标
+  /// 对应，线路数变少时退回第一条，至少保证拿到同清晰度的可用直链。
   Future<String> resolve() async {
     final urls = await _fetchUrls();
     if (urls.isEmpty) {
       throw StateError("续流失败：取流接口没有返回播放地址（房间 $roomId）");
+    }
+    final expectedHost = host;
+    if (expectedHost != null && expectedHost.isNotEmpty) {
+      for (final url in urls) {
+        if (Uri.tryParse(url)?.host == expectedHost) {
+          return url;
+        }
+      }
     }
     return urls[line < urls.length ? line : 0];
   }
@@ -217,6 +245,7 @@ class _RelaySession {
   final Map<String, String>? headers;
 
   final Set<_RelayPipe> _pipes = {};
+  final DateTime createdAt = DateTime.now();
   bool _initialUrlAvailable = true;
   bool disposed = false;
 
@@ -246,7 +275,11 @@ class _RelaySession {
   Future<String> resolveUrl() async {
     if (_initialUrlAvailable) {
       _initialUrlAvailable = false;
-      return initialUrl;
+      // 登记后很久才出现第一个请求（例如用户切到这条线路时直链已过期）：
+      // 直接重取，别让播放器先撞一次失败。
+      if (DateTime.now().difference(createdAt) < service.streamTtl) {
+        return initialUrl;
+      }
     }
     final renew = this.renew;
     if (renew == null) {
@@ -335,6 +368,10 @@ class _RelayPipe {
       if (ended) {
         final next = await _acquireNext();
         if (_finished) {
+          // 等待期间会话被释放：新取到的上游没人消费，立刻放掉。
+          if (next != null) {
+            unawaited(next.close());
+          }
           break;
         }
         if (next == null) {
@@ -477,6 +514,12 @@ class _RelayPipe {
     demuxer.push(chunk);
     // 接续段的文件头必须丢弃，播放器只认首段那一个。
     demuxer.takeHeader();
+    if (demuxer.isDesynced) {
+      // 接续流不是可解析的 FLV（或字节流已错位）：别让缓冲无限增长，
+      // 放弃本次接续，关闭响应交给播放层重试。
+      Log.d("[relay] 接续流无法按 FLV 解析，放弃本次接续");
+      return false;
+    }
 
     final out = BytesBuilder(copy: false);
     var aborted = false;

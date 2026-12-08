@@ -671,7 +671,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     //重置错误次数
     mediaErrorRetryCount = 0;
-    initPlaylist();
+    await initPlaylist();
   }
 
   /// 斗鱼直链 300 秒后会被 CDN 主动断开，为每条线路登记续流上下文，
@@ -687,14 +687,18 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
         roomId: roomDetail.roomId,
         quality: quality.quality,
         line: line,
+        host: Uri.tryParse(playUrls[line])?.host,
         fetchUrls: () async {
-          // 同一清晰度的线路顺序由 core 按同一份 cdns 稳定返回，
-          // 下标与起播时一一对应，续流仍落在同一条 CDN 上。
           final fresh = await site.liveSite.getPlayUrls(
             detail: roomDetail,
             quality: quality,
           );
-          return fresh.urls;
+          // 与首次登记保持同一口径：续流也按当前的「强制 HTTPS」设置改写，
+          // 否则开启该设置时首连走 https、续流却退回 http。
+          if (!AppSettingsController.instance.playerForceHttps.value) {
+            return fresh.urls;
+          }
+          return fresh.urls.map((url) => url.replaceAll("http://", "https://")).toList();
         },
       );
     });
@@ -707,13 +711,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     setPlayer();
   }
 
-  void initPlaylist() async {
+  Future<void> initPlaylist() async {
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     errorMsg.value = "";
 
     // 斗鱼等平台的直链带硬性寿命（300 秒后 CDN 主动断开），先包一层本地
     // 续流中转，把「每 5 分钟断一次」变成一条对播放器不中断的流。
-    await buildPlayerUrls();
+    final generation = await buildPlayerUrls();
 
     final mediaList = playerUrls.map((url) {
       if (StreamRelayService.instance.isRelayUrl(url)) {
@@ -731,14 +735,21 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     // 初始化播放器并设置 ao 参数
     await initializePlayer();
 
+    if (generation != _relayGeneration) {
+      // 起播期间又发生了一轮地址刷新：这一轮的中转会话已被回收，
+      // 打开播放列表的机会留给更新的一轮，避免拿着作废地址起播。
+      return;
+    }
+
     await player.open(Playlist(mediaList));
   }
 
   /// 刷新 [playerUrls]：可续流的线路替换为本地中转地址，其余保持直链。
   ///
   /// 中转起不来的单条线路直接退回直链——最坏结果只是断流问题照旧，
-  /// 不影响这次播放。
-  Future<void> buildPlayerUrls() async {
+  /// 不影响这次播放。返回本次登记的代际号，供 [initPlaylist] 判断
+  /// 是否已被更新的一轮刷新取代。
+  Future<int> buildPlayerUrls() async {
     final generation = ++_relayGeneration;
     _releaseRelaySessions();
 
@@ -747,7 +758,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
     final renewContexts = _playUrlRenewContexts;
     if (renewContexts == null) {
-      return;
+      return generation;
     }
 
     final relay = StreamRelayService.instance;
@@ -774,9 +785,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       for (final url in registered) {
         relay.release(url);
       }
-      return;
+      return generation;
     }
     _relaySessions.addAll(registered);
+    return generation;
   }
 
   /// 回收本控制器登记的续流会话（断开上游连接，释放端口资源）。
@@ -1467,6 +1479,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
     // 停止播放
     await player.stop();
+    // 旧房间的中转会话不再有消费者，立即回收，避免管道空转。
+    _releaseRelaySessions();
 
     // 刷新信息
     loadData();

@@ -220,6 +220,53 @@ void main() {
     );
     expect(empty.resolve(), throwsStateError, reason: "取流接口返回空列表应报错，交给重试");
   });
+  test('续流优先按 CDN 主机名找回同一条线路，主机名缺席时退回下标', () async {
+    final urls = <String>["http://a.example.com/live.flv", "http://b.example.com/live.flv"];
+    StreamRenewContext context({String? host, int line = 0}) => StreamRenewContext(
+          roomId: "1",
+          quality: "原画",
+          line: line,
+          host: host,
+          fetchUrls: () async => urls,
+        );
+
+    expect(await context(host: "b.example.com").resolve(), urls[1], reason: "按主机名找回同一条 CDN");
+    urls.removeAt(0); // 某条 CDN 本次取流失败被跳过，线路下标整体前移
+    expect(await context(host: "b.example.com").resolve(), urls[0], reason: "线路变少时仍命中同一主机");
+    expect(await context(host: "c.example.com").resolve(), urls[0], reason: "主机名缺席时退回下标");
+  });
+  test('登记后直链已过期才首次拉流：跳过初始直链，直接重取', () async {
+    final initial = _FakeCdn(segmentLifetime: const Duration(seconds: 30));
+    final renewed = _FakeCdn(segmentLifetime: const Duration(seconds: 30));
+    await initial.start();
+    await renewed.start();
+    addTearDown(initial.stop);
+    addTearDown(renewed.stop);
+
+    final relay = StreamRelayService()
+      ..streamTtl = const Duration(milliseconds: 200)
+      ..renewLead = const Duration(milliseconds: 50)
+      ..readTimeout = const Duration(seconds: 5);
+    addTearDown(relay.shutdown);
+
+    final relayUrl = await relay.register(
+      url: initial.url,
+      renew: StreamRenewContext(
+        roomId: "9999",
+        quality: "原画",
+        line: 0,
+        fetchUrls: () async => [renewed.url],
+      ),
+    );
+    // 等过直链寿命再拉流：初始直链已不可用，应直接走续流重取。
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final collected = await _collect(relayUrl, const Duration(milliseconds: 800));
+
+    expect(collected.statusCode, 200);
+    expect(collected.bytes.length, greaterThan(0));
+    expect(initial.connections, 0, reason: "过期直链不应再被连接");
+    expect(renewed.connections, greaterThanOrEqualTo(1), reason: "应改用重取到的直链");
+  });
   test('直链到期后自动续流：对播放器表现为一条连续的 FLV', () async {
     final cdn = _FakeCdn(segmentLifetime: const Duration(milliseconds: 700));
     await cdn.start();
