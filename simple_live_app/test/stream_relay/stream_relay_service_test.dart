@@ -45,6 +45,8 @@ class _FakeCdn {
   _FakeCdn({
     required this.segmentLifetime,
     this.resetTimelineOnReconnect = false,
+    this.keyframeEvery = 4,
+    this.midGopReconnect = false,
   });
 
   final Duration segmentLifetime;
@@ -61,7 +63,11 @@ class _FakeCdn {
   final int tagPayload = 1024;
 
   /// 每多少个视频 tag 出一个关键帧。
-  final int keyframeEvery = 4;
+  final int keyframeEvery;
+
+  /// 为 true 时，重连后的连接从 GOP 中间开始（首个视频 tag 不是关键帧），
+  /// 模拟 CDN 拉流接入点落在 GOP 中间的场景（中继不应等关键帧）。
+  final bool midGopReconnect;
 
   /// 重连时回吐多少个旧 tag。
   final int replayTags = 3;
@@ -130,7 +136,9 @@ class _FakeCdn {
       while (DateTime.now().difference(started) < segmentLifetime) {
         await Future<void>.delayed(tagInterval);
         final ts = nowMs();
-        final keyframe = tick % keyframeEvery == 0;
+        // 重连从 GOP 中间开始：把关键帧相位错开一个 tick。
+        final gopOffset = midGopReconnect && index > 1 ? 1 : 0;
+        final keyframe = (tick + gopOffset) % keyframeEvery == 0;
         tick += 1;
         await write(_makeTag(kFlvTagTypeVideo, ts, videoPayload(keyframe)));
         await write(_makeTag(kFlvTagTypeAudio, ts, audioPayload()));
@@ -277,7 +285,7 @@ void main() {
       ..renewLead = const Duration(milliseconds: 200)
       ..prefetchHold = const Duration(seconds: 3)
       ..readTimeout = const Duration(seconds: 5)
-      ..keyframeWaitTimeout = const Duration(seconds: 5);
+      ..alignWaitTimeout = const Duration(seconds: 5);
     addTearDown(relay.shutdown);
 
     final relayUrl = await relay.register(url: cdn.url, renew: _renewContext(cdn.url));
@@ -323,6 +331,50 @@ void main() {
     }
     for (var i = 1; i < audioTs.length; i++) {
       expect(audioTs[i], greaterThanOrEqualTo(audioTs[i - 1]), reason: "音频时间戳不得倒退");
+    }
+  });
+
+  test('接续流从 GOP 中间开始时：不等关键帧，立即续上', () async {
+    final cdn = _FakeCdn(
+      segmentLifetime: const Duration(milliseconds: 400),
+      keyframeEvery: 100, // 2 秒一个关键帧，等关键帧的代价足够明显
+      midGopReconnect: true, // 重连后首个视频 tag 非关键帧
+    );
+    await cdn.start();
+    addTearDown(cdn.stop);
+
+    final relay = StreamRelayService()
+      ..streamTtl = const Duration(milliseconds: 300)
+      ..renewLead = const Duration(milliseconds: 100)
+      ..prefetchHold = const Duration(seconds: 3)
+      ..readTimeout = const Duration(seconds: 5);
+    addTearDown(relay.shutdown);
+
+    final relayUrl = await relay.register(url: cdn.url, renew: _renewContext(cdn.url));
+    final collected = await _collect(relayUrl, const Duration(milliseconds: 1600));
+
+    expect(collected.statusCode, 200);
+    expect(collected.ended, isFalse);
+
+    final demuxer = FlvDemuxer();
+    demuxer.push(collected.bytes);
+    expect(demuxer.takeHeader(), isNotNull);
+
+    final videoTs = <int>[];
+    while (true) {
+      final tag = demuxer.nextTag();
+      if (tag == null) {
+        break;
+      }
+      if (tag.tagType == kFlvTagTypeVideo && !tag.isSequenceHeader) {
+        videoTs.add(tag.timestamp);
+      }
+    }
+    expect(videoTs.length, greaterThan(20), reason: "接续后视频应持续输出");
+    for (var i = 1; i < videoTs.length; i++) {
+      expect(videoTs[i], greaterThanOrEqualTo(videoTs[i - 1]));
+      // tag 步长 20ms；若仍在等关键帧，接缝处会出现约 2 秒的空洞。
+      expect(videoTs[i] - videoTs[i - 1], lessThan(300), reason: "接缝不应因等待关键帧而停顿");
     }
   });
 
@@ -388,7 +440,7 @@ void main() {
       ..maxRenewFailures = 12
       ..renewRetryDelay = const Duration(milliseconds: 100)
       ..readTimeout = const Duration(seconds: 5)
-      ..keyframeWaitTimeout = const Duration(seconds: 5);
+      ..alignWaitTimeout = const Duration(seconds: 5);
     addTearDown(relay.shutdown);
 
     final relayUrl = await relay.register(
@@ -451,7 +503,7 @@ void main() {
       ..readTimeout = const Duration(seconds: 5)
       // 预取会提前 ttl-lead 取到直链，接续段实际寿命约 400ms；
       // 超时须短于它，否则段先被 CDN 掐断、超时永远触发不了。
-      ..keyframeWaitTimeout = const Duration(milliseconds: 300);
+      ..alignWaitTimeout = const Duration(milliseconds: 300);
     addTearDown(relay.shutdown);
 
     final relayUrl = await relay.register(url: cdn.url, renew: _renewContext(cdn.url));

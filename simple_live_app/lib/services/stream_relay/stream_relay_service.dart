@@ -23,7 +23,9 @@ import 'package:uuid/uuid.dart';
 ///
 /// 接续之所以成立：斗鱼 flv tag 用推流会话的绝对时间戳，重新取流后时间轴
 /// 延续而非归零，因此不需要改写时间戳，只要丢掉新流的文件头与初始化 tag，
-/// 并从第一个未落后于已转发位置的关键帧接上即可（见 [FlvDemuxer]）。
+/// 并从第一个未落后于已转发位置的数据接上即可（见 [FlvDemuxer]）。接续流与
+/// 旧流是同一路编码，音频帧与视频 P 帧延续播放器已有的解码状态，无需等
+/// 关键帧。
 class StreamRelayService extends GetxService {
   static StreamRelayService get instance => Get.find<StreamRelayService>();
 
@@ -52,9 +54,9 @@ class StreamRelayService extends GetxService {
   /// 续流失败后的重试间隔。
   Duration renewRetryDelay = const Duration(milliseconds: 500);
 
-  /// 接续段等待「首个未落后于旧流位置的关键帧」的上限。超时放弃本次接续，
-  /// 关闭响应交给上层重试（覆盖主播重开播导致时间轴重置等场景）。
-  Duration keyframeWaitTimeout = const Duration(seconds: 10);
+  /// 接续段时间轴对齐超时：超过这个时间仍没有任何 tag 能接上，视为时间轴
+  /// 已重置（主播重开播等），放弃接续、关闭响应，交给播放层重试。
+  Duration alignWaitTimeout = const Duration(seconds: 10);
 
   /// 给 CDN 的默认 UA。浏览器 UA 对防盗链最稳妥。
   static const String defaultUserAgent =
@@ -542,8 +544,14 @@ class _RelayPipe {
     }
   }
 
-  /// 接续段：丢弃文件头与初始化 tag，从第一个未落后于旧流位置的关键帧接上，
-  /// 并丢掉 CDN 回吐的重复 GOP。返回 false 表示应当结束本次中转。
+  /// 接续段：丢弃文件头与初始化 tag，从第一个未落后于旧流位置的数据接上，
+  /// 并丢掉 CDN 回吐的重复 GOP。
+  ///
+  /// 接续流与旧流是同一条直播（同清晰度、同 CDN），音频帧与视频 P 帧都
+  /// 延续播放器已有的解码状态，因此**不必等关键帧**——等关键帧会让画面在
+  /// 接缝处冻结一到两个 GOP。只有时间轴整体重置（主播重开播）时所有 tag
+  /// 都“落后”，对齐超时后放弃本次接续，交回播放层重试。
+  /// 返回 false 表示应当结束本次中转。
   Future<bool> _forwardContinuation(List<int> chunk) async {
     final segment = _segment!;
     final demuxer = segment.demuxer;
@@ -558,45 +566,39 @@ class _RelayPipe {
     }
 
     final out = BytesBuilder(copy: false);
-    var aborted = false;
     while (true) {
       final tag = demuxer.nextTag();
       if (tag == null) {
         break;
       }
-      if (segment.waitingForKeyframe) {
-        // 丢掉元数据与初始化 tag，播放器已经初始化过了。
-        if (tag.tagType == kFlvTagTypeScript || tag.isSequenceHeader) {
-          continue;
-        }
-        // 从第一个未落后于旧流位置的关键帧开始接。
-        final usable = tag.tagType == kFlvTagTypeVideo && tag.isKeyframe && _timeline.isNotBehind(tag);
-        if (!usable) {
-          // 一直等不到合适的关键帧（主播重开播导致时间轴重置等）：
-          // 放弃本次接续，关闭响应交给播放层的重试逻辑。
-          if (DateTime.now().difference(segment.startedAt) > session.service.keyframeWaitTimeout) {
-            Log.d("[relay] 等待接续关键帧超时，放弃");
-            aborted = true;
-            break;
-          }
-          continue;
-        }
-        segment.waitingForKeyframe = false;
-        Log.d("[relay] 已对齐到接续关键帧 ts=${tag.timestamp}");
-      } else if (tag.tagType != kFlvTagTypeScript && !_timeline.isNotBehind(tag)) {
+      // 接续段的元数据与初始化 tag 一律丢弃，播放器已经初始化过。
+      if (tag.tagType == kFlvTagTypeScript || tag.isSequenceHeader) {
+        continue;
+      }
+      if (!_timeline.isNotBehind(tag)) {
         // CDN 会回吐一个 GOP 的缓冲，重复部分直接丢弃。
         continue;
       }
-
+      if (!segment.aligned) {
+        segment.aligned = true;
+        Log.d("[relay] 接续已对齐 ts=${tag.timestamp}");
+      }
       _timeline.observe(tag);
       out.add(tag.raw);
+    }
+
+    if (!segment.aligned && DateTime.now().difference(segment.startedAt) > session.service.alignWaitTimeout) {
+      // 一直对不上旧时间轴（主播重开播导致时间轴重置等）：
+      // 放弃本次接续，关闭响应交给播放层的重试逻辑。
+      Log.d("[relay] 接续段时间轴无法对齐，放弃");
+      return false;
     }
 
     // 聚合后一次发出，保持与首段相近的写入粒度。
     if (out.length > 0 && !await _send(out.takeBytes())) {
       return false;
     }
-    return !aborted;
+    return true;
   }
 
   Future<bool> _send(List<int> bytes) async {
@@ -646,7 +648,7 @@ class _Segment {
   _Segment(this.upstream, {required this.continuation})
       : demuxer = FlvDemuxer(),
         startedAt = DateTime.now(),
-        waitingForKeyframe = continuation;
+        aligned = !continuation;
 
   final _Upstream upstream;
   StreamIterator<List<int>> get iterator => upstream.iterator;
@@ -662,8 +664,8 @@ class _Segment {
   /// 是否为接续段。首段原样转发上游字节块；接续段需要在 tag 边界上裁剪。
   final bool continuation;
 
-  /// 接续段在遇到第一个可用关键帧之前不转发任何内容。
-  bool waitingForKeyframe;
+  /// 接续段是否已对齐到旧时间轴（遇到第一个可转发 tag 后置位）。
+  bool aligned;
 
   /// 预取长时间用不上后置位：本段不再尝试预取。
   bool prefetchDisabled = false;
