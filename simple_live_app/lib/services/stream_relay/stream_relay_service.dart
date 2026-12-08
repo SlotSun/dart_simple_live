@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -369,9 +370,9 @@ class _RelayPipe {
       var ended = false;
       try {
         final segment = _segment!;
-        final hasNext = await segment.iterator.moveNext().timeout(session.service.readTimeout);
+        final hasNext = await segment.reader.moveNext().timeout(session.service.readTimeout);
         if (hasNext) {
-          chunk = segment.iterator.current;
+          chunk = segment.reader.current;
         } else {
           ended = true;
         }
@@ -457,7 +458,7 @@ class _RelayPipe {
     }
     if (now.difference(segment.acquiredAt) + session.service.renewLead >= session.service.streamTtl) {
       _prefetchRetryAt = null;
-      _prefetch = _Prefetch(_acquire(), createdAt: now);
+      _prefetch = _Prefetch(_acquire(buffered: true), createdAt: now);
     }
   }
 
@@ -501,7 +502,9 @@ class _RelayPipe {
     return null;
   }
 
-  Future<_Upstream> _acquire() async {
+  /// 打开一条上游流。[buffered] 为 true 时（预取）立刻开始读进内存缓冲，
+  /// 保证切换时数据边缘尽可能新鲜。
+  Future<_Upstream> _acquire({bool buffered = false}) async {
     final url = await session.resolveUrl();
     final request = await _client.getUrl(Uri.parse(url)).timeout(session.service.openTimeout);
     request.headers.set(HttpHeaders.userAgentHeader, StreamRelayService.defaultUserAgent);
@@ -514,7 +517,8 @@ class _RelayPipe {
       await response.drain<void>().catchError((Object _) {});
       throw HttpException("上游返回 $status", uri: Uri.parse(url));
     }
-    return _Upstream(StreamIterator<List<int>>(response));
+    final source = StreamIterator<List<int>>(response);
+    return _Upstream(buffered ? _BufferedReader(source) : _SocketReader(source));
   }
 
   // ------------------------------------------------------------------ 数据转发
@@ -651,7 +655,7 @@ class _Segment {
         aligned = !continuation;
 
   final _Upstream upstream;
-  StreamIterator<List<int>> get iterator => upstream.iterator;
+  _UpstreamReader get reader => upstream.reader;
   final FlvDemuxer demuxer;
 
   /// 开始读取这条流的时刻（接续等关键帧的超时从这里起算）。
@@ -672,9 +676,9 @@ class _Segment {
 }
 
 class _Upstream {
-  _Upstream(this.iterator) : acquiredAt = DateTime.now();
+  _Upstream(this.reader) : acquiredAt = DateTime.now();
 
-  final StreamIterator<List<int>> iterator;
+  final _UpstreamReader reader;
 
   /// 拿到这条直链的时刻（直链寿命起点）。
   final DateTime acquiredAt;
@@ -685,7 +689,113 @@ class _Upstream {
       return;
     }
     _closed = true;
-    await iterator.cancel();
+    await reader.cancel();
+  }
+}
+
+/// 读取一条上游流的抽象：可以直读 socket，也可以先持续读进内存缓冲（预取）。
+abstract class _UpstreamReader {
+  Future<bool> moveNext();
+  List<int> get current;
+  Future<void> cancel();
+}
+
+/// 直读 socket。
+class _SocketReader implements _UpstreamReader {
+  _SocketReader(this._inner);
+
+  final StreamIterator<List<int>> _inner;
+
+  @override
+  Future<bool> moveNext() => _inner.moveNext();
+
+  @override
+  List<int> get current => _inner.current;
+
+  @override
+  Future<void> cancel() => _inner.cancel();
+}
+
+/// 预取连接的缓冲读取器：连接一建立就持续把数据读进内存（有上限）。
+///
+/// 不读的话，数据会积压在系统 socket 缓冲区里：接收窗口塞满后 CDN 会
+/// 暂停发流，数据边缘停在数秒之前，续流切换时新旧两路之间就会出现可见的
+/// 画面空档。持续预读让数据边缘始终贴着直播最新处，接缝只剩网络时延差。
+class _BufferedReader implements _UpstreamReader {
+  _BufferedReader(this._source) {
+    unawaited(_fill());
+  }
+
+  final StreamIterator<List<int>> _source;
+  final ListQueue<List<int>> _queue = ListQueue();
+  int _queuedBytes = 0;
+  List<int> _current = const [];
+  bool _ended = false;
+  bool _cancelled = false;
+  Completer<void>? _consumerWakeup;
+  Completer<void>? _producerWakeup;
+
+  /// 内存缓冲上限：超过就先停读，等消费方取走再继续（连接保持存活）。
+  static const int maxBufferedBytes = 16 << 20;
+
+  Future<void> _fill() async {
+    try {
+      while (!_cancelled) {
+        if (_queuedBytes > maxBufferedBytes) {
+          final wake = _producerWakeup = Completer<void>();
+          await wake.future;
+          continue;
+        }
+        final hasNext = await _source.moveNext();
+        if (!hasNext) {
+          break;
+        }
+        final chunk = _source.current;
+        _queue.add(chunk);
+        _queuedBytes += chunk.length;
+        final wake = _consumerWakeup;
+        _consumerWakeup = null;
+        wake?.complete();
+      }
+    } catch (_) {
+      // 连接中断按流结束处理。
+    }
+    _ended = true;
+    final wake = _consumerWakeup;
+    _consumerWakeup = null;
+    wake?.complete();
+  }
+
+  @override
+  Future<bool> moveNext() async {
+    while (_queue.isEmpty) {
+      if (_ended || _cancelled) {
+        return false;
+      }
+      final wake = _consumerWakeup = Completer<void>();
+      await wake.future;
+    }
+    _current = _queue.removeFirst();
+    _queuedBytes -= _current.length;
+    final wake = _producerWakeup;
+    _producerWakeup = null;
+    wake?.complete();
+    return true;
+  }
+
+  @override
+  List<int> get current => _current;
+
+  @override
+  Future<void> cancel() async {
+    _cancelled = true;
+    final consumer = _consumerWakeup;
+    _consumerWakeup = null;
+    consumer?.complete();
+    final producer = _producerWakeup;
+    _producerWakeup = null;
+    producer?.complete();
+    await _source.cancel();
   }
 }
 
