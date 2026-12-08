@@ -45,8 +45,9 @@ class StreamRelayService extends GetxService {
   /// 建立上游连接的超时。
   Duration openTimeout = const Duration(seconds: 20);
 
-  /// 旧流结束后，连续续流失败多少次放弃（交回给上层重试）。
-  int maxRenewFailures = 5;
+  /// 旧流结束后，连续续流失败多少次放弃（配指数退避，覆盖约 15~20 秒的
+  /// 取流接口瞬时不可用；仍失败再交回播放层重试）。
+  int maxRenewFailures = 10;
 
   /// 续流失败后的重试间隔。
   Duration renewRetryDelay = const Duration(milliseconds: 500);
@@ -324,6 +325,9 @@ class _RelayPipe {
   final FlvTimeline _timeline = FlvTimeline();
   _Prefetch? _prefetch;
 
+  /// 预取失败后的退避时间点，避免在解析循环里连续空转重试。
+  DateTime? _prefetchRetryAt;
+
   /// 首段能否按 FLV 解析（不能就放弃维护时间轴，避免浪费）。
   bool _trackTimeline = true;
 
@@ -429,15 +433,28 @@ class _RelayPipe {
     final now = DateTime.now();
     final prefetch = _prefetch;
     if (prefetch != null) {
-      if (now.difference(prefetch.createdAt) > session.service.prefetchHold) {
+      if (prefetch.failed) {
+        // 旧流还没结束：丢掉失败的预取，退避后继续尝试。
+        // 取流接口偶尔会瞬时不可用，预取期内多试几次就能无缝接续。
+        prefetch.abandon();
+        _prefetch = null;
+        _prefetchRetryAt = now.add(session.service.renewRetryDelay);
+      } else if (now.difference(prefetch.createdAt) > session.service.prefetchHold) {
         prefetch.abandon();
         _prefetch = null;
         segment.prefetchDisabled = true;
         Log.d("[relay] 预取长时间未用上，本段起停止预取");
+        return;
+      } else {
+        return;
       }
+    }
+    final retryAt = _prefetchRetryAt;
+    if (retryAt != null && now.isBefore(retryAt)) {
       return;
     }
     if (now.difference(segment.startedAt) + session.service.renewLead >= session.service.streamTtl) {
+      _prefetchRetryAt = null;
       _prefetch = _Prefetch(_acquire(), createdAt: now);
     }
   }
@@ -458,6 +475,9 @@ class _RelayPipe {
       }
     }
 
+    // 指数退避、封顶 2 秒：取流接口偶尔会瞬时不可用（风控抖动、网关 502 等），
+    // 过早放弃会硬断整条流，恢复代价（播放器 EOF 重连、切线路）远比多等几秒大。
+    var delay = session.service.renewRetryDelay;
     for (var i = 0; i < session.service.maxRenewFailures; i++) {
       try {
         final upstream = await _acquire();
@@ -466,7 +486,9 @@ class _RelayPipe {
       } catch (e) {
         Log.d("[relay] 续流失败 ${i + 1}/${session.service.maxRenewFailures}: $e");
         if (i < session.service.maxRenewFailures - 1) {
-          await Future<void>.delayed(session.service.renewRetryDelay);
+          await Future<void>.delayed(delay);
+          final next = delay.inMilliseconds * 2;
+          delay = Duration(milliseconds: next > 2000 ? 2000 : next);
         }
       }
       if (_finished) {
@@ -691,6 +713,9 @@ class _Prefetch {
       unawaited(upstream.close());
     }
   }
+
+  /// 是否已失败完成（连接/取流失败）。
+  bool get failed => _done.isCompleted && _error != null;
 
   /// 取结果；已被放弃或失败时返回 null。
   Future<_Upstream?> take() async {

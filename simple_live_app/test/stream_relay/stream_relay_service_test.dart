@@ -375,6 +375,44 @@ void main() {
     expect(collected.bytes.length, greaterThan(0), reason: "放弃前已转发的数据仍然有效");
   });
 
+  test('取流接口短暂不可用：重试窗口内原地恢复，不关闭响应', () async {
+    final cdn = _FakeCdn(segmentLifetime: const Duration(milliseconds: 500));
+    await cdn.start();
+    addTearDown(cdn.stop);
+
+    // 接口在恢复时间点之前一直失败，模拟斗鱼续流时刻的瞬时 502 抖动。
+    final recoverAt = DateTime.now().add(const Duration(milliseconds: 1200));
+    final relay = StreamRelayService()
+      ..streamTtl = const Duration(milliseconds: 400)
+      ..renewLead = const Duration(milliseconds: 100)
+      ..maxRenewFailures = 12
+      ..renewRetryDelay = const Duration(milliseconds: 100)
+      ..readTimeout = const Duration(seconds: 5)
+      ..keyframeWaitTimeout = const Duration(seconds: 5);
+    addTearDown(relay.shutdown);
+
+    final relayUrl = await relay.register(
+      url: cdn.url,
+      renew: StreamRenewContext(
+        roomId: "9999",
+        quality: "原画",
+        line: 0,
+        fetchUrls: () async {
+          if (DateTime.now().isBefore(recoverAt)) {
+            throw StateError("取流接口暂时不可用");
+          }
+          return [cdn.url];
+        },
+      ),
+    );
+    final collected = await _collect(relayUrl, const Duration(milliseconds: 3500));
+
+    expect(collected.statusCode, 200);
+    expect(collected.ended, isFalse, reason: "重试窗口内恢复不应硬断整条流");
+    expect(cdn.connections, greaterThanOrEqualTo(2), reason: "应重新连上上游");
+    expect(collected.bytes.length, greaterThan(0));
+  });
+
   test('直链寿命明显长于 TTL 时：放弃这次预取，不再白挂连接', () async {
     // 直链一直不断（寿命比 TTL 长），预取挂满 prefetchHold 后应被放弃。
     final cdn = _FakeCdn(segmentLifetime: const Duration(seconds: 5));
