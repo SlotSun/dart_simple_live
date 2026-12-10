@@ -532,6 +532,58 @@ Widget buildControls(
                     color: Colors.white,
                   ),
                 ),
+                Obx(
+                  () => Visibility(
+                    visible: !Platform.isAndroid && !Platform.isIOS & controller.abStreamState.value,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.white24, width: 1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                onPressed: () => controller.syncAudioDelay(tune: false),
+                                icon: Icon(Remix.arrow_left_s_line, size: 24, color: Colors.white),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              Container(width: 1, height: 24, color: Colors.white24),
+                              IconButton(
+                                onPressed: () => controller.syncAudioDelay(tune: true),
+                                icon: Icon(Remix.arrow_right_s_line, size: 24, color: Colors.white),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              Container(width: 1, height: 24, color: Colors.white24),
+                              IconButton(
+                                onPressed: () => controller.syncAudioDelay(reset: true),
+                                icon: Icon(Remix.loop_left_line, size: 20, color: Colors.white),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Positioned(
+                          left: 8,
+                          top: -6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            color: Colors.transparent,
+                            child: Obx(
+                              () => Text(
+                                'AB ${controller.audioLag.value}',
+                                style: TextStyle(fontSize: 10, color: Colors.white70),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 const Expanded(child: Center()),
                 Visibility(
                   visible: !Platform.isAndroid && !Platform.isIOS,

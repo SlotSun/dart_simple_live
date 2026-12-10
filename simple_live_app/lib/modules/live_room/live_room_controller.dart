@@ -18,6 +18,7 @@ import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/sandbox.dart';
+import 'package:simple_live_app/app/utils/url_parse.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_block.dart';
 import 'package:simple_live_app/models/db/history.dart';
@@ -1304,7 +1305,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     );
   }
 
-  void openNaviteAPP() async {
+  void openNativeAPP() async {
     var naviteUrl = "";
     var webUrl = "";
     if (site.id == Constant.kBiliBili) {
@@ -1333,6 +1334,73 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     }
   }
 
+  /// ab流融合
+  // todo: fix huya stream issue and localStorage
+  // 其他流融合软件(obs)的做法, ffmpeg融合, 对gpu要求很高
+  // 或许其他办法...
+  Future<void> setABStream() async {
+    var res = await Utils.showEditTextDialog(
+      '',
+      title: '请输入B流直播间',
+    );
+    if (res != null) {
+      var parseResult = await UrlParse.instance.parse(res);
+      if (parseResult.isEmpty || parseResult.first == "") {
+        SmartDialog.showToast("无法解析此链接");
+        return;
+      }
+      Site site = parseResult[1];
+      String roomId = parseResult.first;
+      try {
+        SmartDialog.showLoading(msg: "");
+        var detail = await site.liveSite.getRoomDetail(roomId: roomId);
+        var qualities = await site.liveSite.getPlayQualities(detail: detail);
+        if (qualities.isEmpty) {
+          SmartDialog.showToast("读取直链失败,无法读取清晰度");
+          return;
+        }
+        SmartDialog.showLoading(msg: "");
+        var playUrl = await site.liveSite.getPlayUrls(detail: detail, quality: qualities.first);
+        SmartDialog.dismiss(status: SmartStatus.loading);
+        var pp = player.platform as NativePlayer;
+        // https://mpv.io/manual/stable/#options-user-agent huya_need but not useful
+        if(playUrl.headers != null){
+          for (final entry in playUrl.headers!.entries) {
+            await pp.command([
+              'change-list',
+              'http-header-fields',
+              'append',
+              '${entry.key}: ${entry.value}',
+            ]);
+          }
+        }
+        var tracks = player.state.tracks.audio;
+        if (tracks.isNotEmpty) {
+          // set audio_track needs audio list get to init
+          await player.setAudioTrack(AudioTrack.uri(playUrl.urls.last));
+        }
+        // use danmaku of b's stream
+        setABDanmaku(site: site, detail: detail);
+        abStreamState.value = true;
+        debugPrint('tracks: ${player.state.tracks.audio}');
+        debugPrint('selected: ${player.state.track.audio}');
+      } catch (e) {
+        SmartDialog.dismiss(status: SmartStatus.loading);
+        SmartDialog.showToast("读取直链失败");
+        Log.e('b_stream_error: $e');
+        return;
+      }
+    }
+  }
+
+  /// 使用b流的弹幕源
+  void setABDanmaku({required Site site, required LiveRoomDetail detail}) {
+    liveDanmaku = site.liveSite.getDanmaku();
+    rustDanmakuMask.reset();
+    initDanmau();
+    liveDanmaku.start(detail.danmakuData);
+  }
+
   void resetRoom(Site site, String roomId) async {
     if (this.site == site && this.roomId == roomId) {
       return;
@@ -1355,6 +1423,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
 
     // 停止播放
     await player.stop();
+
+    // 重置AB同步
+    await syncAudioDelay(reset: true);
+    abStreamState.value = false;
 
     // 刷新信息
     loadData();

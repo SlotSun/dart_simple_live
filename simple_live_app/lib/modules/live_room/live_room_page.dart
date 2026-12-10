@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:floating/floating.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:lottie/lottie.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
@@ -807,6 +807,16 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                 title: "自定义画面尺寸",
                 onTap: controller.showAspectRatioSheet,
               ),
+              Visibility(
+                visible: !Platform.isAndroid && !Platform.isIOS,
+                child: SettingsAction(
+                  title: "AB流(实验性)",
+                  subtitle: '开启双缓使用, 虎牙B流断流不可用',
+                  onTap: () async {
+                    await controller.setABStream();
+                  },
+                ),
+              ),
             ],
           ),
         ),
@@ -968,7 +978,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
                 Get.back();
-                controller.openNaviteAPP();
+                controller.openNativeAPP();
               },
             ),
             ListTile(

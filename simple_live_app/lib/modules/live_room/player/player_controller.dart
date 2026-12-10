@@ -170,10 +170,30 @@ mixin PlayerStateMixin on PlayerMixin {
   /// 是否为竖屏直播间
   var isVertical = false.obs;
 
+  /// 是否启用AB混合流
+  var abStreamState = false.obs;
+  RxDouble audioLag = 0.0.obs;
+
   Widget? danmakuView;
 
   var showQualites = false.obs;
   var showLines = false.obs;
+
+  Future<void> syncAudioDelay({bool tune = true, bool reset = false, double? userLag}) async {
+    var pp = player.platform as NativePlayer;
+    if (userLag != null) {
+      audioLag.value = userLag;
+      await pp.setProperty('audio-delay', '$userLag');
+      return;
+    }
+    const lagStep = 0.5;
+    if (reset) {
+      audioLag.value = 0.0;
+    } else {
+      audioLag.value += tune ? lagStep : -lagStep;
+    }
+    await pp.setProperty('audio-delay', '$audioLag');
+  }
 
   void setVideoState() async {
     showVideoState.value = !showVideoState.value;
