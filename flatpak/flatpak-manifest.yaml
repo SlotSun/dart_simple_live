@@ -77,6 +77,6 @@ modules:
         path: "../"
       - type: git
         url: https://github.com/flutter/flutter.git
-        tag: 3.47.9
-        commit: c197ca5199e9ee5661e865596c9c07294dfab51c
+        tag: 3.50.2
+        commit: 7ba05ddf9b7af365a5d690bd7c42718d74a17a75
         dest: flutter
