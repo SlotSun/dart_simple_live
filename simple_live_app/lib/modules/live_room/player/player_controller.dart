@@ -384,7 +384,10 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       // fix: pip->full->normal bug
       // 不再考虑从什么状态切换，逻辑混乱，而是确定窗口状态直接设置属性
       // 记忆进入全屏前的状态
-      windowMaxState.value = await windowManager.isMaximized();
+      if (!smallWindowState.value) {
+        // fix: pip->full->normal
+        windowMaxState.value = await windowManager.isMaximized();
+      }
       // 读取窗口大小
       smallWindowState.value = false; // no pip
       WindowService.instance.isPIP = smallWindowState.value;
@@ -403,22 +406,21 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge, overlays: SystemUiOverlay.values);
       setPortraitOrientation();
     } else {
-      // 退回原来的大小
-      if (windowMaxState.value) await windowManager.maximize();
+      // 非全屏状态
+      fullScreenState.value = false;
+      windowManager.setFullScreen(false);
+      windowManager.setTitleBarStyle(TitleBarStyle.normal);
+      // 退回normal窗口尺寸
       if (_lastWindowSize != null) {
         await windowManager.setSize(_lastWindowSize!);
       }
       if (_lastWindowPosition != null) {
         await windowManager.setPosition(_lastWindowPosition!);
       }
+      await WindowService.instance.danmakuFontClamped();
       Log.d('last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}');
       Log.d('last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}');
-      windowManager.setFullScreen(false);
-      windowManager.setTitleBarStyle(TitleBarStyle.normal);
-      await WindowService.instance.danmakuFontClamped();
     }
-    fullScreenState.value = false;
-    //danmakuController?.clear();
   }
 
   Size? _lastWindowSize;
