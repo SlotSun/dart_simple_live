@@ -55,6 +55,9 @@ class FollowService extends GetxService {
   /// 当前tag的用户列表
   RxList<FollowUser> curTagFollowList = RxList<FollowUser>();
 
+  /// 账户真实关注在线列表
+  RxList<LiveRoomItem> accountLiveFollows = RxList<LiveRoomItem>();
+
   /// 线程安全
   final _lock = Lock();
 
@@ -187,7 +190,7 @@ class FollowService extends GetxService {
     await addFollow(item);
   }
 
-  void filterDataByTag(FollowUserTag tag,{bool hideOffline = false}) {
+  void filterDataByTag(FollowUserTag tag, {bool hideOffline = false}) {
     // 清空curTagFollowList
     curTagFollowList.clear();
     if (tag.tag == "全部") {
@@ -196,7 +199,8 @@ class FollowService extends GetxService {
       curTagFollowList.assignAll(liveList);
     } else if (tag.tag == "未开播") {
       curTagFollowList.assignAll(notLiveList);
-    }else{ // tags from user
+    } else {
+      // tags from user
       // 用一个新的列表来存储需要删除的 userId
       List<String> toRemove = [];
       for (var id in tag.userId) {
@@ -452,11 +456,21 @@ class FollowService extends GetxService {
     });
   }
 
+  // 预处理关注列表
+  Future<void> getAccountLiveFollow() async {
+    // get bili account
+    LiveSite biliSite = Sites.allSites[Constant.kBiliBili]!.liveSite;
+    int biliFollowLength = followList.where((x) => x.siteId == Constant.kBiliBili).length;
+    var biliLiveFollows = await biliSite.getAccountLiveFollows(followCount: biliFollowLength);
+    accountLiveFollows.addAll(biliLiveFollows);
+  }
+
   void startUpdateStatus({int? cycle}) async {
     List<FollowUser> usersToUpdate;
     final totalUsers = followList.length;
     final douyinCount = followList.where((x) => x.siteId == 'douyin').length;
 
+    await getAccountLiveFollow();
     //tips: 噪音用户画像（高风险平台：90%; 多次手刷; 单高关注数>50; 频繁切直播间; 不登录反复高危操作; 移动宽带用户; 反复关注取消; 多ip切换; 特殊地区风控; 多端在线请求; 黑号）
     if (cycle != null && (totalUsers > 100 || douyinCount > 50)) {
       // 简单28
@@ -521,12 +535,22 @@ class FollowService extends GetxService {
 
   Future updateLiveInformation(FollowUser item) async {
     try {
-      var site = Sites.allSites[item.siteId]!;
-      LiveRoomDetail detail = await site.liveSite.getRoomDetail(roomId: item.roomId);
-      item.liveStatus.value = detail.status ? 2 : 1;
-      item.cover.value = detail.status ? detail.cover : "";
-      item.title.value = detail.title;
-      item.online.value = detail.online;
+      // account_follow_list match
+      var matched = accountLiveFollows.firstWhereOrNull((i) => i.site == item.siteId && i.roomId == item.roomId);
+      if (matched != null) {
+        item.liveStatus.value = matched.liveState ?? 1;
+        item.cover.value = matched.cover;
+        item.title.value = matched.title;
+        item.online.value = matched.online;
+      } else {
+        // room_detail_get
+        var site = Sites.allSites[item.siteId]!;
+        LiveRoomDetail detail = await site.liveSite.getRoomDetail(roomId: item.roomId);
+        item.liveStatus.value = detail.status ? 2 : 1;
+        item.cover.value = detail.status ? detail.cover : "";
+        item.title.value = detail.title;
+        item.online.value = detail.online;
+      }
     } catch (e) {
       Log.logPrint(e);
     } finally {
