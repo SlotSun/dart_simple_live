@@ -429,6 +429,12 @@ class DouyuSite implements LiveSite {
     }
     return qrPollResult;
   }
+
+  @override
+  Future<List<LiveRoomItem>> getAccountLiveFollows({int followCount = 0}) {
+    // TODO: implement getAccountLiveFollows
+    throw UnimplementedError();
+  }
 }
 
 class DouyuPlayData {

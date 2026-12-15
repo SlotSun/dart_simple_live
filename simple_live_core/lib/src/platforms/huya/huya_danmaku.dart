@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:simple_live_core/simple_live_core.dart';
 import 'package:simple_live_core/src/common/web_socket_util.dart';
 import 'package:simple_live_core/src/platforms/huya/model/huya_damaku_model.dart';
-import 'package:simple_live_core/src/platforms/huya/tars/gift/send_item_sub_board_cast_packet.dart';
 import 'package:simple_live_core/src/platforms/huya/tars/huya_danmaku.dart';
 import 'package:simple_live_core/src/platforms/huya/tars/types.dart';
 import 'package:tars_dart/tars/codec/tars_input_stream.dart';

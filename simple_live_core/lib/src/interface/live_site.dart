@@ -31,27 +31,22 @@ class LiveSite {
 
   /// 搜索直播间
   Future<LiveSearchRoomResult> searchRooms(String keyword, {int page = 1}) {
-    return Future.value(
-        LiveSearchRoomResult(hasMore: false, items: <LiveRoomItem>[]));
+    return Future.value(LiveSearchRoomResult(hasMore: false, items: <LiveRoomItem>[]));
   }
 
   /// 搜索直播间
   Future<LiveSearchAnchorResult> searchAnchors(String keyword, {int page = 1}) {
-    return Future.value(
-        LiveSearchAnchorResult(hasMore: false, items: <LiveAnchorItem>[]));
+    return Future.value(LiveSearchAnchorResult(hasMore: false, items: <LiveAnchorItem>[]));
   }
 
   /// 读取类目下房间
-  Future<LiveCategoryResult> getCategoryRooms(LiveSubCategory category,
-      {int page = 1}) {
-    return Future.value(
-        LiveCategoryResult(hasMore: false, items: <LiveRoomItem>[]));
+  Future<LiveCategoryResult> getCategoryRooms(LiveSubCategory category, {int page = 1}) {
+    return Future.value(LiveCategoryResult(hasMore: false, items: <LiveRoomItem>[]));
   }
 
   /// 读取推荐的房间
   Future<LiveCategoryResult> getRecommendRooms({int page = 1}) {
-    return Future.value(
-        LiveCategoryResult(hasMore: false, items: <LiveRoomItem>[]));
+    return Future.value(LiveCategoryResult(hasMore: false, items: <LiveRoomItem>[]));
   }
 
   /// 读取房间详情
@@ -69,14 +64,12 @@ class LiveSite {
   }
 
   /// 读取房间清晰度
-  Future<List<LivePlayQuality>> getPlayQualities(
-      {required LiveRoomDetail detail}) {
+  Future<List<LivePlayQuality>> getPlayQualities({required LiveRoomDetail detail}) {
     return Future.value(<LivePlayQuality>[]);
   }
 
   /// 读取播放链接
-  Future<LivePlayUrl> getPlayUrls(
-      {required LiveRoomDetail detail, required LivePlayQuality quality}) {
+  Future<LivePlayUrl> getPlayUrls({required LiveRoomDetail detail, required LivePlayQuality quality}) {
     return Future.value(LivePlayUrl(urls: []));
   }
 
@@ -86,16 +79,14 @@ class LiveSite {
   }
 
   /// 读取指定房间的SC
-  Future<List<LiveSuperChatMessage>> getSuperChatMessage(
-      {required String roomId}) {
+  Future<List<LiveSuperChatMessage>> getSuperChatMessage({required String roomId}) {
     return Future.value([]);
   }
 
   /// 配置站点参数，包括不限于 cookie/ua
   ///
   /// `data` string2json来适配不同平台的credentials
-  void setSiteAttrs(String data){
-  }
+  void setSiteAttrs(String data) {}
 
   /// 获取登录二维码
   Future<QRCode> getQRCode() {
@@ -106,11 +97,17 @@ class LiveSite {
   Future<QRPollResult> getQRPollResult({required String qrcodeKey}) {
     return Future.value(QRPollResult(status: QRStatus.failed));
   }
+
   /// data follow: login or init -> getAccountInfo(== check credential like cookie/did etc)
   /// if account_info.isValid == true -> save -> setSiteAttrs->
   /// because every site is singleInstant
   /// 获取账号数据
   Future<AccountInfo> getAccountInfo({required String credential}) {
     return Future.value(AccountInfo());
+  }
+
+  /// 获取登录平台账号用户所有关注直播情况
+  Future<List<LiveRoomItem>> getAccountLiveFollows({int followCount = 0}) {
+    return Future.value([]);
   }
 }

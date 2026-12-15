@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:simple_live_core/simple_live_core.dart';
 import 'package:simple_live_core/src/common/convert_helper.dart';
 import 'package:simple_live_core/src/common/http_client.dart';
+import 'package:simple_live_core/src/platforms/bilibili/model/bilibili_user_follows_state.dart';
 
 import 'model/bilibili_user_info.dart';
 
@@ -634,6 +635,65 @@ class BiliBiliSite implements LiveSite {
           credential: credential,
           isValid: true,
         );
+      }
+    } catch (e, s) {
+      CoreLog.e(e.toString(), s);
+    }
+    return res;
+  }
+
+  @override
+  Future<List<LiveRoomItem>> getAccountLiveFollows({int followCount = 0}) async {
+    List<LiveRoomItem> res = [];
+    if (cookie.isEmpty && followCount == 0) {
+      return [];
+    }
+    try {
+      int totalPage = 0;
+      int followPage = (followCount + 9) ~/ 10; // keep 1;
+      var getPage = await HttpClient.instance.getJson(
+        "https://api.live.bilibili.com/xlive/web-ucenter/user/following",
+        queryParameters: {
+          'hit_ab': true,
+          'ignoreRecord': 1,
+        },
+        header: {
+          'cookie': cookie,
+        },
+      );
+      if (getPage['code'] == 0) {
+        totalPage = getPage['data']['totalPage'] as int; // must be int
+      }
+      totalPage = totalPage <= followPage ? totalPage : followPage;
+      for (var i = 1; i <= totalPage; i++) {
+        var result = await HttpClient.instance.getJson(
+          "https://api.live.bilibili.com/xlive/web-ucenter/user/following",
+          queryParameters: {
+            'hit_ab': true,
+            'ignoreRecord': 1,
+            'page': i,
+            'page_size': 10,
+          },
+          header: {
+            'cookie': cookie,
+          },
+        );
+        if (result["code"] == 0) {
+          final List<BilibiliUserFollowStateModel> rooms = (result['data']['list'] as List<dynamic>?)
+                  ?.map((e) => BilibiliUserFollowStateModel.fromJson(e as Map<String, dynamic>))
+                  .toList() ??
+              [];
+          for (var room in rooms) {
+            res.add(LiveRoomItem(
+              site: id,
+              roomId: room.roomid.toString(),
+              title: room.title,
+              cover: room.face,
+              userName: room.uname,
+              liveState: room.liveStatus + 1, // 0: 未直播 1: 正在直播 配平
+            ));
+          }
+        }
       }
     } catch (e, s) {
       CoreLog.e(e.toString(), s);
