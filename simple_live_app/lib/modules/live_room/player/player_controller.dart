@@ -401,13 +401,13 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
 
   /// 退出全屏
   void exitFull() async {
+    // 非全屏状态
+    fullScreenState.value = false;
     SmartDialog.dismiss(status: SmartStatus.allCustom);
     if (Platform.isAndroid || Platform.isIOS) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge, overlays: SystemUiOverlay.values);
       setPortraitOrientation();
     } else {
-      // 非全屏状态
-      fullScreenState.value = false;
       windowManager.setFullScreen(false);
       windowManager.setTitleBarStyle(TitleBarStyle.normal);
       // 退回normal窗口尺寸
