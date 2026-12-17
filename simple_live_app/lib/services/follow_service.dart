@@ -458,6 +458,7 @@ class FollowService extends GetxService {
 
   // 预处理关注列表
   Future<void> getAccountLiveFollow() async {
+    accountLiveFollows.clear();
     // get bili account
     LiveSite biliSite = Sites.allSites[Constant.kBiliBili]!.liveSite;
     int biliFollowLength = followList.where((x) => x.siteId == Constant.kBiliBili).length;
