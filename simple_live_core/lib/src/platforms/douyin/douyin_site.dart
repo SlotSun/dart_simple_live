@@ -23,6 +23,7 @@ class DouyinSite implements LiveSite {
 
   //only search
   String _cookie = '';
+  String _sec_uid = '';
 
   static const String kDefaultReferer = "https://live.douyin.com";
 
@@ -38,14 +39,17 @@ class DouyinSite implements LiveSite {
     bool search = false,
   }) async {
     try {
-      var resCookie = '';
-      var head = await HttpClient.instance.head("https://live.douyin.com", header: headers);
-      head.headers["set-cookie"]?.forEach((element) {
-        var cookie = element.split(";")[0];
-        if (cookie.contains("ttwid")) {
-          resCookie = cookie;
-        }
-      });
+      var resCookie = headers['cookie'] ?? '';
+      if (resCookie.isEmpty) {
+        var head = await HttpClient.instance.head("https://live.douyin.com", header: headers);
+        head.headers["set-cookie"]?.forEach((element) {
+          var cookie = element.split(";")[0];
+          if (cookie.contains("ttwid")) {
+            resCookie = cookie;
+            headers['cookie'] = resCookie; // refresh
+          }
+        });
+      }
       if (search && _cookie.isNotEmpty) {
         resCookie = '$resCookie; $_cookie';
       }
@@ -723,6 +727,7 @@ class DouyinSite implements LiveSite {
         final data = result["data"];
         if (data is Map<String, dynamic>) {
           var model = DouyinUserInfoModel.fromJson(data);
+          _sec_uid = model.sec_uid ?? '';
           info = info.copyWith(
             name: model.nickname,
             uid: model.id,
@@ -751,8 +756,69 @@ class DouyinSite implements LiveSite {
   }
 
   @override
-  Future<List<LiveRoomItem>> getAccountLiveFollows({int followCount = 0}) {
-    // TODO: implement getAccountLiveFollows
-    throw UnimplementedError();
+  Future<List<LiveRoomItem>> getAccountLiveFollows({int followCount = 0}) async {
+    if (_sec_uid.isEmpty || followCount == 0) {
+      return [];
+    }
+    List<LiveRoomItem> res = [];
+    try {
+      int offset = 0;
+      var maxCount = 0;
+      var lengthRes = await _getUserFollowings();
+      if (lengthRes is Map<String, dynamic>) {
+        maxCount = lengthRes['mix_count'] ?? 0;
+        maxCount = maxCount < followCount ? maxCount : followCount;
+      }
+      while (offset < maxCount) {
+        var result = await _getUserFollowings(offset: offset);
+        if (result is Map<String, dynamic> && result.containsKey('followings')) {
+          res = (result['followings'] as List<dynamic>?)?.map(
+                (follow) {
+                  int liveStatus = follow['live_status']?? 0;
+                  return LiveRoomItem(
+                    site: id,
+                    roomId: follow['room_id_str']! as String,
+                    title: liveStatus == 1 ? '正在直播' : '',
+                    cover: follow['avatar_medium']['url_list'][0] as String,
+                    userName: follow['nickname']! as String,
+                    liveState: liveStatus + 1, // 0: 未直播 1: 正在直播 配平
+                  );
+                },
+              ).toList() ??
+              [];
+        }
+        offset += 20;
+      }
+    } catch (e) {
+      CoreLog.error('Error(douyin_live_follows):$e');
+    }
+    return res;
+  }
+
+  Future<dynamic> _getUserFollowings({int offset = 0}) async {
+    final result = await HttpClient.instance.getJson(
+      "https://live.douyin.com/aweme/v1/web/user/following/list/",
+      queryParameters: {
+        "device_platform": "webapp",
+        "aid": "6383",
+        "channel": "channel_pc_web",
+        "sec_user_id": _sec_uid,
+        "offset": offset,
+        "min_time": "0",
+        "max_time": "0",
+        "source_type": "4", // 4 sort by relevance
+        "is_top": "1",
+        "cookie_enabled": "true",
+        "count": "20" // edit it unuseful
+      },
+      header: {
+        "user-agent": DouyinRequestParams.kDefaultUserAgent,
+        'referer': 'https://live.douyin.com/',
+        'accept': 'application/json, text/plain, */*',
+        'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        "Cookie": _cookie,
+      },
+    );
+    return result;
   }
 }

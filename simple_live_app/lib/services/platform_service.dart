@@ -73,11 +73,7 @@ class PlatformService extends GetxService {
       }
     } else {
       site.liveSite.setSiteAttrs(resAc.credential);
-      // 针对 douyu cookie 更新问题 , bilibili && douyin 不更新cookie
-      if(resAc.credential != ac.credential){
-        await updateAccount(resAc);
-        Log.i('douyu credential has refresh');
-      }
+      await updateAccount(resAc);
     }
     return info.isValid;
   }

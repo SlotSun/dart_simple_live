@@ -464,6 +464,11 @@ class FollowService extends GetxService {
     int biliFollowLength = followList.where((x) => x.siteId == Constant.kBiliBili).length;
     var biliLiveFollows = await biliSite.getAccountLiveFollows(followCount: biliFollowLength);
     accountLiveFollows.addAll(biliLiveFollows);
+    // get douyin account
+    LiveSite douyinSite = Sites.allSites[Constant.kDouyin]!.liveSite;
+    int douyinFollowLength = followList.where((x) => x.siteId == Constant.kDouyin).length;
+    var douyinLiveFollows = await douyinSite.getAccountLiveFollows(followCount: douyinFollowLength);
+    accountLiveFollows.addAll(douyinLiveFollows);
   }
 
   void startUpdateStatus({int? cycle}) async {
@@ -537,7 +542,8 @@ class FollowService extends GetxService {
   Future updateLiveInformation(FollowUser item) async {
     try {
       // account_follow_list match
-      var matched = accountLiveFollows.firstWhereOrNull((i) => i.site == item.siteId && i.roomId == item.roomId);
+      // douyin can't get web_rid if follow offline, use username instead temp
+      var matched = accountLiveFollows.firstWhereOrNull((i) => i.site == item.siteId && (i.roomId == item.roomId || i.userName == item.userName));
       if (matched != null) {
         item.liveStatus.value = matched.liveState ?? 1;
         item.cover.value = matched.cover;
