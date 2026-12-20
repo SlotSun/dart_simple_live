@@ -16,7 +16,7 @@ mixin HuyaRequestParams {
   /// 匹配 YY ID
   static const String AYYUID_REGEX = r'"yyid":"?(\d+)"?';
 
-  static String HYSDK_UA = "HYSDK(Windows,30000002)_APP(pc_exe&7100004&official)_SDK(trans&2.40.0.6448)";
+  static String HYSDK_UA = "HYSDK(Windows,30000002)_APP(pc_exe&7100007&official)_SDK(trans&2.40.0.6730)";
 
   /// 随机生成虎牙 SDK 的 UA，如 `adr&13.1.0.3456&official&31`
   static String get requestHuyaUA {
@@ -24,7 +24,7 @@ mixin HuyaRequestParams {
       (name: "adr", version: "13.1.0", hasApiLevel: true),
       (name: "ios", version: "13.1.0", hasApiLevel: false),
       (name: "huya_nftv", version: "2.6.10", hasApiLevel: true),
-      (name: "pc_exe", version: "7000000", hasApiLevel: false),
+      (name: "pc_exe", version: "7100007", hasApiLevel: false),
     ];
 
     final platform = platforms[Random().nextInt(platforms.length)];
