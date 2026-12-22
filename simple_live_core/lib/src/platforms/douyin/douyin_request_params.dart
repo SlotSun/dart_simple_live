@@ -4,4 +4,6 @@
   static const aidValue = "6383";
   static const versionCodeValue = "180800";
   static const sdkVersion = "1.0.14-beta.0";
+  static const String kDefaultReferer = "https://live.douyin.com";
+  static const String kDefaultAuthority = "live.douyin.com";
 }

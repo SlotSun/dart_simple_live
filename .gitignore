@@ -10,3 +10,4 @@ build/
 dev-tool.ps1
 *.py
 simple_live_app/iconfont.yaml
+/simple_live_core/test/douyin_cookie.json

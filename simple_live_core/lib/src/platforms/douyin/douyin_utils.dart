@@ -111,4 +111,35 @@ class DouyinUtils {
       'webid': webid ?? '',
     };
   }
+
+  static Future<String?> getWebId() async {
+    const api = 'https://mcs.zijieapi.com/webid';
+    Map<String, dynamic> headers = {
+      "Accept": "*/*",
+      "Accept-Encoding": "*/*",
+      "Authority": DouyinRequestParams.kDefaultAuthority,
+      "Referer": DouyinRequestParams.kDefaultReferer,
+      "Content-Type": "application/json",
+      "User-Agent": DouyinRequestParams.kDefaultUserAgent,
+    };
+    try {
+      var result = await HttpClient.instance.postJson(
+        api,
+        data: jsonEncode({
+          'app_id': 6383,
+          'url': 'https://www.douyin.com/',
+          'user_agent': DouyinRequestParams.kDefaultUserAgent,
+          'referer': 'https://www.douyin.com/',
+          'user_unique_id': '',
+        }),
+        header: headers,
+      );
+      if (result is Map && result['web_id'] != null) {
+        return result['web_id'].toString();
+      }
+    } catch (e, s) {
+      CoreLog.e('core_douyin_get_webid_error: $e', s);
+    }
+    return null;
+  }
 }

@@ -25,13 +25,9 @@ class DouyinSite implements LiveSite {
   String _cookie = '';
   String _sec_uid = '';
 
-  static const String kDefaultReferer = "https://live.douyin.com";
-
-  static const String kDefaultAuthority = "live.douyin.com";
-
   Map<String, dynamic> headers = {
-    "Authority": kDefaultAuthority,
-    "Referer": kDefaultReferer,
+    "Authority": DouyinRequestParams.kDefaultAuthority,
+    "Referer": DouyinRequestParams.kDefaultReferer,
     "User-Agent": DouyinRequestParams.kDefaultUserAgent,
   };
 
@@ -401,8 +397,8 @@ class DouyinSite implements LiveSite {
       "https://live.douyin.com/$webRid",
       queryParameters: {},
       header: {
-        "Authority": kDefaultAuthority,
-        "Referer": kDefaultReferer,
+        "Authority":DouyinRequestParams.kDefaultAuthority,
+        "Referer": DouyinRequestParams.kDefaultReferer,
         "Cookie": dyCookie,
         "User-Agent": DouyinRequestParams.kDefaultUserAgent,
       },
@@ -536,54 +532,51 @@ class DouyinSite implements LiveSite {
   @override
   Future<LiveSearchRoomResult> searchRooms(String keyword, {int page = 1}) async {
     String serverUrl = "https://www.douyin.com/aweme/v1/web/live/search/";
-    var uri = Uri.parse(serverUrl).replace(scheme: "https", port: 443, queryParameters: {
-      "device_platform": "webapp",
-      "aid": "6383",
-      "channel": "channel_pc_web",
-      "search_channel": "aweme_live",
-      "keyword": keyword,
-      "search_source": "switch_tab",
-      "query_correct_type": "1",
-      "is_filter_search": "0",
-      "from_group_id": "",
-      "offset": ((page - 1) * 10).toString(),
-      "count": "10",
-      "pc_client_type": "1",
-      "version_code": "170400",
-      "version_name": "17.4.0",
-      "cookie_enabled": "true",
-      "screen_width": "1980",
-      "screen_height": "1080",
-      "browser_language": "zh-CN",
-      "browser_platform": "Win32",
-      "browser_name": "Edge",
-      "browser_version": "125.0.0.0",
-      "browser_online": "true",
-      "engine_name": "Blink",
-      "engine_version": "125.0.0.0",
-      "os_name": "Windows",
-      "os_version": "10",
-      "cpu_core_num": "12",
-      "device_memory": "8",
-      "platform": "PC",
-      "downlink": "10",
-      "effective_type": "4g",
-      "round_trip_time": "100",
-      "webid": "7382872326016435738",
-    });
-    var requlestUrl = uri.toString();
     var headResp = await getRequestHeaders(search: true);
     var dyCookie = headResp['cookie'];
+    var encodeKey = Uri.encodeComponent(keyword);
+    var webid = await DouyinUtils.getWebId();
     var result = await HttpClient.instance.getJson(
-      requlestUrl,
-      queryParameters: {},
+      serverUrl,
+      queryParameters: {
+        "device_platform": "webapp",
+        "aid": "6383",
+        "channel": "channel_pc_web",
+        "search_channel": "aweme_live",
+        "keyword": keyword,
+        "search_source": "normal_search",
+        "query_correct_type": "1",
+        "is_filter_search": "0",
+        "from_group_id": "",
+        "offset": "${(page-1)*15}",
+        "count": "15",
+        "update_version_code": "170400",
+        "pc_client_type": "1",
+        "pc_libra_divert": "Windows",
+        "version_code": "170400",
+        "version_name": "17.4.0",
+        "cookie_enabled": "true",
+        "browser_language": "zh-CN",
+        "browser_platform": "Win32",
+        "browser_name": "Edge",
+        "browser_version": "127.0.0.0",
+        "browser_online": "true",
+        "engine_name": "Blink",
+        "engine_version": "127.0.0.0",
+        "os_name": "Windows",
+        "os_version": "10",
+        "platform": "PC",
+        "effective_type": "4g",
+        "round_trip_time": "50",
+        "webid": webid ?? "7616385997602096690"
+      },
       header: {
         "Authority": 'www.douyin.com',
         'accept': 'application/json, text/plain, */*',
         'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
         'cookie': dyCookie,
         'priority': 'u=1, i',
-        'referer': 'https://www.douyin.com/search/${Uri.encodeComponent(keyword)}?type=live',
+        'referer': 'https://www.douyin.com/search/$encodeKey?type=live',
         'sec-ch-ua': '"Microsoft Edge";v="125", "Chromium";v="125", "Not.A/Brand";v="24"',
         'sec-ch-ua-mobile': '?0',
         'sec-ch-ua-platform': '"Windows"',
@@ -774,7 +767,7 @@ class DouyinSite implements LiveSite {
         if (result is Map<String, dynamic> && result.containsKey('followings')) {
           res = (result['followings'] as List<dynamic>?)?.map(
                 (follow) {
-                  int liveStatus = follow['live_status']?? 0;
+                  int liveStatus = follow['live_status'] ?? 0;
                   return LiveRoomItem(
                     site: id,
                     roomId: follow['room_id_str']! as String,

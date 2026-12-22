@@ -41,11 +41,11 @@ modules:
       - type: file
         only-arches: [x86_64]
         url: https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init
-        sha256: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+        sha256: dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
       - type: file
         only-arches: [aarch64]
         url: https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-gnu/rustup-init
-        sha256: 9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282
+        sha256: 62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125
 
   - name: Slive
     buildsystem: simple
