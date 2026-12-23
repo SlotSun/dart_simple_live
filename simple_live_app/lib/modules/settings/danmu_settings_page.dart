@@ -5,7 +5,7 @@ import 'package:get/get.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/routes/app_navigation.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_number.dart';
@@ -59,7 +59,7 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
             children: [
               SettingsAction(
                 title: "关键词屏蔽",
-                onTap: onTapDanmuShield ?? () => Get.toNamed(RoutePath.kSettingsDanmuShield),
+                onTap: onTapDanmuShield ?? () => AppNavigator.toSettingsDanmuShield(),
               ),
               Obx(
                 () => SettingsSwitch(

@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/home/home_list_controller.dart';
-import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/routes/app_navigation.dart';
 
 class HomeController extends GetxController with GetSingleTickerProviderStateMixin {
   late TabController tabController;
@@ -41,7 +41,7 @@ class HomeController extends GetxController with GetSingleTickerProviderStateMix
   }
 
   void toSearch() {
-    Get.toNamed(RoutePath.kSearch);
+    AppNavigator.toSearch();
   }
 
   @override

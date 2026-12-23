@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/routes/app_navigation.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 
 class SyncPage extends StatelessWidget {
@@ -18,14 +18,14 @@ class SyncPage extends StatelessWidget {
             visible: GetPlatform.isAndroid || GetPlatform.isIOS,
             child: TextButton.icon(
               onPressed: () async {
-                var result = await Get.toNamed(RoutePath.kSyncScan);
+                var result = await AppNavigator.toSyncScan();
                 if (result == null || result.isEmpty) {
                   return;
                 }
                 if (result.length == 5) {
-                  Get.toNamed(RoutePath.kRemoteSyncRoom, arguments: result);
+                  AppNavigator.toRemoteSyncRoom(roomId: result);
                 } else {
-                  Get.toNamed(RoutePath.kLocalSync, arguments: result);
+                  AppNavigator.toLocalSync(roomId: result);
                 }
               },
               icon: const Icon(Remix.qr_scan_line),
@@ -53,7 +53,7 @@ class SyncPage extends StatelessWidget {
                   subtitle: const Text("通过WebDAV同步数据"),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
-                    Get.toNamed(RoutePath.kRemoteSyncWebDav);
+                    AppNavigator.toRemoteSyncWebDav();
                   },
                 ),
               ],
@@ -75,7 +75,7 @@ class SyncPage extends StatelessWidget {
                   leading: const Icon(Remix.device_line),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
-                    Get.toNamed(RoutePath.kLocalSync);
+                    AppNavigator.toLocalSync();
                   },
                 ),
               ],

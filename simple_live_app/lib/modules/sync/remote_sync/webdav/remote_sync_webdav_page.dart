@@ -4,7 +4,7 @@ import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/remote_sync_webdav_controller.dart';
-import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/routes/app_navigation.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 
 class RemoteSyncWebDAVPage extends GetView<RemoteSyncWebDAVController> {
@@ -30,7 +30,7 @@ class RemoteSyncWebDAVPage extends GetView<RemoteSyncWebDAVController> {
                           subtitle: const Text("登录后可以同步您的所有数据"),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () {
-                            Get.toNamed(RoutePath.kRemoteSyncWebDavConfig);
+                            AppNavigator.toRemoteSyncWebDavConfig();
                           },
                         ),
                       ]

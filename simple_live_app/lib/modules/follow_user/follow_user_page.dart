@@ -7,7 +7,6 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
-import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/widgets/filter_button.dart';
 import 'package:simple_live_app/widgets/follow_user_card.dart';
@@ -81,7 +80,7 @@ class FollowUserPage extends GetView<FollowUserController> {
             },
             onSelected: (value) {
               if (value == 4) {
-                Get.toNamed(RoutePath.kSettingsFollow);
+                AppNavigator.toFollowSetting();
               } else if (value == 0) {
                 SmartDialog.showToast("此功能暂未开放！敬请期待！");
               } else if (value == 1) {

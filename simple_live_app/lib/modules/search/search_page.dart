@@ -26,7 +26,7 @@ class SearchPage extends GetView<AppSearchController> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  onPressed: Get.back,
+                  onPressed: ()=>Navigator.of(context).maybePop(),
                   icon: const Icon(Icons.arrow_back),
                 ),
                 Obx(

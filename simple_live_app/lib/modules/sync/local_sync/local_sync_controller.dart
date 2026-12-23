@@ -10,7 +10,6 @@ import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/requests/sync_client_request.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
-import 'package:simple_live_app/routes/route_path.dart';
 
 import 'package:simple_live_app/services/sync_service.dart';
 
@@ -74,7 +73,7 @@ class LocalSyncController extends BaseController {
   }
 
   void toScanQr() async {
-    var result = await Get.toNamed(RoutePath.kSyncScan);
+    var result = await AppNavigator.toSyncScan();
     if (result == null || result.isEmpty) {
       return;
     }
