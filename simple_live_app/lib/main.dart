@@ -18,6 +18,7 @@ import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/shell/window_header_controller.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/listen_fourth_button.dart';
 import 'package:simple_live_app/firebase_options.dart';
@@ -135,6 +136,7 @@ Future initServices() async {
   if (!Platform.isAndroid && !Platform.isIOS) {
     Get.put(WindowService());
     Get.put(HotKeyService());
+    Get.put(WindowHeaderController());
   }
 
   // only android use firebase

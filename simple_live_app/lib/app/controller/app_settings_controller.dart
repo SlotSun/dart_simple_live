@@ -26,6 +26,8 @@ class AppSettingsController extends GetxController {
 
   var appStoreKey = false.obs;
 
+  var isLive = false.obs;
+
   /// 缩放模式
   @SettingItem(defaultValue: 0, key: LocalStorageService.kPlayerScaleMode)
   var scaleMode = 0.obs;

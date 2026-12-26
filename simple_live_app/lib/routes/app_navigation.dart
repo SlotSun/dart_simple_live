@@ -19,8 +19,8 @@ class AppNavigator {
     dynamic arguments,
     Map<String, String>? parameters,
   }) async {
-    final isLandscape = Get.context?.isLandscape ?? false;
-    if (isLandscape) {
+    final isPC = GetPlatform.isDesktop;
+    if (isPC) {
       // 当前 Tab 的稳定 index（items[i].index）
       final tabId = Get.find<IndexedController>().index.value;
       return Get.toNamed<T>(name, id: tabId, arguments: arguments, parameters: parameters);
@@ -88,7 +88,7 @@ class AppNavigator {
   /// 跳转至直播间
   static void toLiveRoomDetail({required Site site, required String roomId}) async {
     // 不再提示
-    Get.toNamed(RoutePath.kLiveRoomDetail, arguments: site, parameters: {
+    _go(RoutePath.kLiveRoomDetail, arguments: site, parameters: {
       "roomId": roomId,
     });
   }

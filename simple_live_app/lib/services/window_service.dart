@@ -36,6 +36,7 @@ class WindowService extends GetxService implements WindowListener {
       minimumSize: Size(320, 280), // 防止无脑小窗导致界面报错
       center: false,
       title: "Slive",
+      titleBarStyle: TitleBarStyle.hidden,
     );
     await windowManager.waitUntilReadyToShow(windowOptions, () async {
       await windowManager.show();

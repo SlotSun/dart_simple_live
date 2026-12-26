@@ -14,6 +14,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:simple_live_app/app/event_bus.dart';
+import 'package:simple_live_app/app/shell/window_header_controller.dart';
+import 'package:simple_live_app/app/shell/window_header_custom.dart';
 import 'package:simple_live_app/services/window_service.dart';
 import 'package:volume_controller/volume_controller.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
@@ -392,7 +394,8 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       smallWindowState.value = false; // no pip
       WindowService.instance.isPIP = smallWindowState.value;
       await windowManager.setFullScreen(true); // in full
-      await windowManager.setTitleBarStyle(TitleBarStyle.hidden); // no title
+      // await windowManager.setTitleBarStyle(TitleBarStyle.hidden); // no title
+      WindowHeaderController.instance.hideHeader();
       await WindowService.instance.danmakuFontClamped();
       await windowManager.setAlwaysOnTop(false);
     }
@@ -409,7 +412,8 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       setPortraitOrientation();
     } else {
       windowManager.setFullScreen(false);
-      windowManager.setTitleBarStyle(TitleBarStyle.normal);
+      // windowManager.setTitleBarStyle(TitleBarStyle.normal);
+      WindowHeaderController.instance.showHeader();
       // 退回normal窗口尺寸
       if (_lastWindowSize != null) {
         await windowManager.setSize(_lastWindowSize!);
@@ -438,7 +442,8 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       _lastWindowPosition = await windowManager.getPosition();
       Log.d('last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}');
       Log.d('last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}');
-      windowManager.setTitleBarStyle(TitleBarStyle.hidden);
+      WindowHeaderController.instance.hideHeader();
+      // windowManager.setTitleBarStyle(TitleBarStyle.hidden);
       // 获取视频窗口大小
       var width = player.state.width ?? 16;
       var height = player.state.height ?? 9;
@@ -465,7 +470,8 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       fullScreenState.value = false;
       smallWindowState.value = false;
       WindowService.instance.isPIP = smallWindowState.value;
-      windowManager.setTitleBarStyle(TitleBarStyle.normal);
+      WindowHeaderController.instance.showHeader();
+      // windowManager.setTitleBarStyle(TitleBarStyle.normal);
       windowManager.setSize(_lastWindowSize!);
       windowManager.setPosition(_lastWindowPosition!);
       windowManager.setAlwaysOnTop(false);
