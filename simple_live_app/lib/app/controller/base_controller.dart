@@ -104,6 +104,7 @@ class BasePageController<T> extends BaseController {
   }
 
   void scrollToTopOrRefresh() {
+    if (!scrollController.hasClients) return;
     if (scrollController.offset > 0) {
       scrollController.animateTo(
         0,

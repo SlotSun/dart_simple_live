@@ -29,18 +29,18 @@ class IndexedController extends GetxController {
       switch (items[i].index) {
         case 0:
           Get.put(HomeController());
-          pages[i] = RouteNested(id: 0, child: const HomePage());
+          pages[i] = RouteNested(id: i, child: const HomePage());
           break;
         case 1:
           Get.put(FollowUserController());
-          pages[i] = RouteNested(id: 1, child: const FollowUserPage());
+          pages[i] = RouteNested(id: i, child: const FollowUserPage());
           break;
         case 2:
           Get.put(CategoryController());
-          pages[i] = RouteNested(id: 2, child: const CategoryPage());
+          pages[i] = RouteNested(id: i, child: const CategoryPage());
           break;
         case 3:
-          pages[i] = RouteNested(id: 3, child: const MinePage());
+          pages[i] = RouteNested(id: i, child: const MinePage());
           break;
         default:
       }
