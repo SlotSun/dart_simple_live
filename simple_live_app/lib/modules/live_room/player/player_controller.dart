@@ -388,16 +388,15 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       // 记忆进入全屏前的状态
       if (!smallWindowState.value) {
         // fix: pip->full->normal
-        windowMaxState.value = await windowManager.isMaximized();
+        windowMaxState.value = WindowService.mainWindow.isMaximized;
       }
       // 读取窗口大小
       smallWindowState.value = false; // no pip
       WindowService.instance.isPIP = smallWindowState.value;
-      await windowManager.setFullScreen(true); // in full
-      // await windowManager.setTitleBarStyle(TitleBarStyle.hidden); // no title
+      WindowService.mainWindow.isFullScreen = true; // in full
       WindowHeaderController.instance.hideHeader();
-      await WindowService.instance.danmakuFontClamped();
-      await windowManager.setAlwaysOnTop(false);
+      WindowService.instance.danmakuFontClamped();
+      WindowService.mainWindow.isAlwaysOnTop = true;
     }
     //danmakuController?.clear();
   }
@@ -411,17 +410,16 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge, overlays: SystemUiOverlay.values);
       setPortraitOrientation();
     } else {
-      windowManager.setFullScreen(false);
-      // windowManager.setTitleBarStyle(TitleBarStyle.normal);
+      WindowService.mainWindow.isFullScreen = false;
       WindowHeaderController.instance.showHeader();
       // 退回normal窗口尺寸
       if (_lastWindowSize != null) {
-        await windowManager.setSize(_lastWindowSize!);
+        WindowService.mainWindow.setSize(_lastWindowSize!.toNative(), false);
       }
       if (_lastWindowPosition != null) {
-        await windowManager.setPosition(_lastWindowPosition!);
+        WindowService.mainWindow.position = _lastWindowPosition!.toNative();
       }
-      await WindowService.instance.danmakuFontClamped();
+      WindowService.instance.danmakuFontClamped();
       Log.d('last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}');
       Log.d('last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}');
     }
@@ -438,8 +436,8 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       WindowService.instance.isPIP = smallWindowState.value;
       // 进入小窗会自动恢复默认弹幕大小
       // 读取窗口大小
-      _lastWindowSize = await windowManager.getSize();
-      _lastWindowPosition = await windowManager.getPosition();
+      _lastWindowSize = WindowService.mainWindow.size.toSize();
+      _lastWindowPosition = WindowService.mainWindow.position.toOffset();
       Log.d('last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}');
       Log.d('last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}');
       WindowHeaderController.instance.hideHeader();
@@ -453,14 +451,14 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       var pHeight = AppSettingsController.instance.windowPipHeight.value;
       // 横屏还是竖屏
       if (height < width) {
-        windowManager.setSize(Size(pWidth, pHeight));
-        windowManager.setPosition(Offset(px, py));
+        WindowService.mainWindow.setSize(Size(pWidth, pHeight).toNative(), false);
+        WindowService.mainWindow.position = Offset(px, py).toNative();
       } else {
-        windowManager.setSize(Size(pHeight, pWidth));
-        windowManager.setPosition(Offset(px, py));
+        WindowService.mainWindow.setSize(Size(pHeight, pWidth).toNative(), false);
+        WindowService.mainWindow.position = Offset(px, py).toNative();
       }
 
-      windowManager.setAlwaysOnTop(true);
+      WindowService.mainWindow.isAlwaysOnTop = true;
     }
   }
 
@@ -471,10 +469,9 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       smallWindowState.value = false;
       WindowService.instance.isPIP = smallWindowState.value;
       WindowHeaderController.instance.showHeader();
-      // windowManager.setTitleBarStyle(TitleBarStyle.normal);
-      windowManager.setSize(_lastWindowSize!);
-      windowManager.setPosition(_lastWindowPosition!);
-      windowManager.setAlwaysOnTop(false);
+      WindowService.mainWindow.setSize(_lastWindowSize!.toNative(), false);
+      WindowService.mainWindow.position = _lastWindowPosition!.toNative();
+      WindowService.mainWindow.isAlwaysOnTop = false;
       //windowManager.setAlignment(Alignment.center);
     }
   }

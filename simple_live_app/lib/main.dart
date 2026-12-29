@@ -28,6 +28,7 @@ import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_sett
 import 'package:simple_live_app/routes/app_analytics_observer.dart';
 import 'package:simple_live_app/routes/app_pages.dart';
 import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/rust/frb_generated.dart';
 import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/firebase_service.dart' as app;
 import 'package:simple_live_app/services/follow_block_service.dart';
@@ -41,10 +42,8 @@ import 'package:simple_live_app/services/safe_service.dart';
 import 'package:simple_live_app/services/secure_store_service.dart';
 import 'package:simple_live_app/services/sync_service.dart';
 import 'package:simple_live_app/services/window_service.dart';
-import 'package:simple_live_app/rust/frb_generated.dart';
 import 'package:simple_live_app/widgets/status/app_loadding_widget.dart';
 import 'package:simple_live_core/simple_live_core.dart';
-import 'package:window_manager/window_manager.dart';
 
 void main(List<String> arguments) async {
   final action = arguments.isEmpty ? null : arguments.first.toLowerCase();
@@ -98,7 +97,6 @@ Future initWindow() async {
   if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
     return;
   }
-  await windowManager.ensureInitialized();
   WindowService.instance.init();
 }
 
@@ -234,8 +232,8 @@ class MyApp extends StatelessWidget {
                           instance.onTapDown = (TapDownDetails details) async {
                             //如果处于全屏状态，退出全屏
                             if (!Platform.isAndroid && !Platform.isIOS) {
-                              if (await windowManager.isFullScreen()) {
-                                await windowManager.setFullScreen(false);
+                              if (WindowService.mainWindow.isFullScreen) {
+                                WindowService.mainWindow.isFullScreen = false;
                                 return;
                               }
                             }
@@ -251,8 +249,8 @@ class MyApp extends StatelessWidget {
                           // ESC退出全屏
                           // 如果处于全屏状态，退出全屏
                           if (!Platform.isAndroid && !Platform.isIOS) {
-                            if (await windowManager.isFullScreen()) {
-                              await windowManager.setFullScreen(false);
+                            if (WindowService.mainWindow.isFullScreen) {
+                              WindowService.mainWindow.isFullScreen = false;
                               EventBus.instance.emit(EventBus.kEscapePressed, 0);
                               return;
                             }

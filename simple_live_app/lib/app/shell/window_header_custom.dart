@@ -40,7 +40,7 @@ class WindowHeaderCustom extends GetView<WindowHeaderController> {
             Expanded(
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
-                onPanStart: (_) => windowManager.startDragging(),
+                onPanStart: (_) => controller.curWindow.startDragging(),
                 onDoubleTap: controller.toggleMaximize,
                 child: const SizedBox.expand(),
               ),
@@ -50,15 +50,15 @@ class WindowHeaderCustom extends GetView<WindowHeaderController> {
               onPressed: controller.minimize,
             ),
             Obx(
-                  () => controller.isMaximized.value
+              () => controller.isMaximized.value
                   ? WindowCaptionButton.unmaximize(
-                brightness: brightness,
-                onPressed: controller.toggleMaximize,
-              )
+                      brightness: brightness,
+                      onPressed: controller.toggleMaximize,
+                    )
                   : WindowCaptionButton.maximize(
-                brightness: brightness,
-                onPressed: controller.toggleMaximize,
-              ),
+                      brightness: brightness,
+                      onPressed: controller.toggleMaximize,
+                    ),
             ),
             WindowCaptionButton.close(
               brightness: brightness,

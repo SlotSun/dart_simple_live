@@ -3,8 +3,9 @@ import 'dart:io';
 import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
 
-class WindowHeaderController extends GetxController with WindowListener {
+class WindowHeaderController extends GetxController {
   static WindowHeaderController get instance => Get.find<WindowHeaderController>();
+  Window get curWindow => WindowManager.instance.getCurrent()!;
 
   /// 当前窗口是否处于最大化状态
   final isMaximized = false.obs;
@@ -14,71 +15,54 @@ class WindowHeaderController extends GetxController with WindowListener {
   @override
   void onInit() {
     super.onInit();
-
-    windowManager.addListener(this);
     syncMaximizedState();
   }
 
-  @override
-  void onClose() {
-    windowManager.removeListener(this);
-    super.onClose();
-  }
-
   void hideHeader() {
-    if(_isWindows){
+    if (_isWindows) {
       height.value = 0;
     } else {
-      windowManager.setTitleBarStyle(TitleBarStyle.hidden);
+      curWindow.titleBarStyle = TitleBarStyle.hidden;
     }
-    
   }
 
   void showHeader() {
     if (_isWindows) {
       height.value = 32.0;
     } else {
-      windowManager.setTitleBarStyle(TitleBarStyle.normal);
+      curWindow.titleBarStyle = TitleBarStyle.normal;
     }
   }
 
-  Future<void> syncMaximizedState() async {
+  void syncMaximizedState() {
     try {
-      isMaximized.value = await windowManager.isMaximized();
+      isMaximized.value = curWindow.isMaximized;
     } catch (_) {}
   }
 
-  Future<void> minimize() async {
-    await windowManager.minimize();
+  void minimize() {
+    curWindow.minimize();
   }
 
-  Future<void> maximize() async {
-    await windowManager.maximize();
-  }
-
-  Future<void> unmaximize() async {
-    await windowManager.unmaximize();
-  }
-
-  Future<void> toggleMaximize() async {
-    if (isMaximized.value) {
-      await unmaximize();
-    } else {
-      await maximize();
-    }
-  }
-
-  Future<void> close() async {
-    await windowManager.close();
-  }
-
-  @override
-  void onWindowMaximize() {
+  void maximize() {
+    curWindow.maximize();
     isMaximized.value = true;
   }
 
-  @override
-  void onWindowUnmaximize() {
+  void unmaximize() {
+    curWindow.unmaximize();
     isMaximized.value = false;
+  }
+
+  void toggleMaximize() {
+    if (isMaximized.value) {
+      unmaximize();
+    } else {
+      maximize();
+    }
+  }
+
+  void close() {
+    curWindow.close();
   }
 }
