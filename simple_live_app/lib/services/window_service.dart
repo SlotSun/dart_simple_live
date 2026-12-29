@@ -42,7 +42,7 @@ class WindowService extends GetxService {
     mainWindow.position = Offset(x, y).toNative();
     mainWindow.setSize(Size(width, height).toNative(), false);
     mainWindow.minimumSize = Size(320, 280).toNative();
-    mainWindow.titleBarStyle = TitleBarStyle.hidden;
+    mainWindow.titleBarStyle = Platform.isWindows ? TitleBarStyle.hidden : TitleBarStyle.normal;
     mainWindow.show();
     if (isMaxAuto && isMaxState) {
       await WidgetsBinding.instance.endOfFrame;
