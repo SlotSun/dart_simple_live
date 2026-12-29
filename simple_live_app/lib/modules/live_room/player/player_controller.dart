@@ -411,6 +411,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       setPortraitOrientation();
     } else {
       WindowService.mainWindow.isFullScreen = false;
+      WindowService.mainWindow.isAlwaysOnTop = false;
       WindowHeaderController.instance.showHeader();
       // 退回normal窗口尺寸
       if (_lastWindowSize != null) {
