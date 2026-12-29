@@ -13,7 +13,7 @@ class IndexedPage extends GetView<IndexedController> {
 
   @override
   Widget build(BuildContext context) {
-    return Platform.isAndroid || Platform.isIOS
+    return !Platform.isWindows
         ? indexPage(context)
         : WindowHeaderCustom(
             child: indexPage(context),
@@ -27,21 +27,25 @@ class IndexedPage extends GetView<IndexedController> {
           body: Row(
             children: [
               Obx(
-                () => Visibility(
-                  visible: orientation == Orientation.landscape && !AppSettingsController.instance.isLive.value,
-                  child: NavigationRail(
-                    selectedIndex: controller.index.value,
-                    onDestinationSelected: controller.setIndex,
-                    labelType: NavigationRailLabelType.none,
-                    destinations: controller.items
-                        .map(
-                          (item) => NavigationRailDestination(
-                            icon: Icon(item.iconData),
-                            label: Text(item.title),
-                            padding: AppStyle.edgeInsetsV8,
-                          ),
-                        )
-                        .toList(),
+                () => AnimatedSize(
+                  duration: Duration(milliseconds: 250),
+                  curve: Curves.easeInOut,
+                  child: Visibility(
+                    visible: orientation == Orientation.landscape && !AppSettingsController.instance.isLive.value,
+                    child: NavigationRail(
+                      selectedIndex: controller.index.value,
+                      onDestinationSelected: controller.setIndex,
+                      labelType: NavigationRailLabelType.none,
+                      destinations: controller.items
+                          .map(
+                            (item) => NavigationRailDestination(
+                              icon: Icon(item.iconData),
+                              label: Text(item.title),
+                              padding: AppStyle.edgeInsetsV8,
+                            ),
+                          )
+                          .toList(),
+                    ),
                   ),
                 ),
               ),

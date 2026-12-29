@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -7,6 +9,7 @@ class WindowHeaderController extends GetxController with WindowListener {
   /// 当前窗口是否处于最大化状态
   final isMaximized = false.obs;
   var height = 32.0.obs;
+  final bool _isWindows = Platform.isWindows;
 
   @override
   void onInit() {
@@ -23,11 +26,20 @@ class WindowHeaderController extends GetxController with WindowListener {
   }
 
   void hideHeader() {
-    height.value = 0;
+    if(_isWindows){
+      height.value = 0;
+    } else {
+      windowManager.setTitleBarStyle(TitleBarStyle.hidden);
+    }
+    
   }
 
   void showHeader() {
-    height.value = 32.0;
+    if (_isWindows) {
+      height.value = 32.0;
+    } else {
+      windowManager.setTitleBarStyle(TitleBarStyle.normal);
+    }
   }
 
   Future<void> syncMaximizedState() async {
