@@ -31,8 +31,6 @@ class WindowService extends GetxService {
   WindowService();
 
   Future<void> init() async {
-    isMaxAuto = AppSettingsController.instance.windowMaxAuto.value;
-    isMaxState = AppSettingsController.instance.windowMaxState.value;
     final width = LocalStorageService.instance.getValue(LocalStorageService.kWindowWidth, 1280.0);
     final height = LocalStorageService.instance.getValue(LocalStorageService.kWindowHeight, 720.0);
     final x = LocalStorageService.instance.getValue(LocalStorageService.kWindowX, 320.0);
@@ -44,10 +42,11 @@ class WindowService extends GetxService {
     mainWindow.minimumSize = Size(320, 280).toNative();
     mainWindow.titleBarStyle = Platform.isWindows ? TitleBarStyle.hidden : TitleBarStyle.normal;
     mainWindow.show();
-    if (isMaxAuto && isMaxState) {
-      await WidgetsBinding.instance.endOfFrame;
-      mainWindow.maximize();
-    }
+    // native api bug
+    // if (isMaxAuto && isMaxState) {
+    //   await WidgetsBinding.instance.endOfFrame;
+    //   mainWindow.maximize();
+    // }
     mainWindow.focus();
 
     _windowId = mainWindow.addListener(
@@ -64,10 +63,6 @@ class WindowService extends GetxService {
           case WindowMinimizedEvent():
             break;
           case WindowMaximizedEvent():
-            if (AppSettingsController.instance.windowMaxAuto.value) {
-              AppSettingsController.instance.setWindowMaxState(true);
-            }
-            danmakuFontClamped();
             break;
           case WindowRestoredEvent():
             break;
@@ -110,11 +105,20 @@ class WindowService extends GetxService {
   void windowStateChanged() {
     final size = mainWindow.size.toSize();
     final position = mainWindow.position.toOffset();
-    if (!isPIP) {
-      danmakuFontClamped();
-      _saveSizeAndPositon(size, position);
-    } else {
+    bool maxState = mainWindow.isMaximized;
+
+    // pip -> pipResize record
+    if (isPIP) {
       _savePipSizeAndPositon(size, position);
+      return;
+    }
+    // max & resize -> resize not record
+    // full & resize -> resize not record
+    // resize & !pip  -> resize record when drag or user resize
+    if (!maxState && !isPIP) {
+      _saveSizeAndPositon(size, position);
+      Log.d('window_resize_record');
+      danmakuFontClamped();
     }
   }
 

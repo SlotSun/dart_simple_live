@@ -120,9 +120,6 @@ class AppSettingsController extends GetxController {
     getPlayerVolume();
     getPipHideDanmu();
 
-    getWindowMaxAuto();
-    getWindowMaxState();
-
     getWindowPipX();
     getWindowPipY();
     getWindowPipWidth();
@@ -399,13 +396,6 @@ class AppSettingsController extends GetxController {
   @SettingItem(defaultValue: true, key: LocalStorageService.kPIPHideDanmu)
   var pipHideDanmu = true.obs;
 
-  /// window Setting
-  // 开屏自动最大化
-  @SettingItem(defaultValue: false, key: LocalStorageService.kWindowMaxAuto)
-  var windowMaxAuto = false.obs;
-
-  @SettingItem(defaultValue: false, key: LocalStorageService.kWindowMaxState)
-  var windowMaxState = false.obs;
 
   /// window小窗size
   @SettingItem(defaultValue: 0.0, key: LocalStorageService.kWindowPipX)

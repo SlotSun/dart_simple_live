@@ -15,7 +15,6 @@ import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/shell/window_header_controller.dart';
-import 'package:simple_live_app/app/shell/window_header_custom.dart';
 import 'package:simple_live_app/services/window_service.dart';
 import 'package:volume_controller/volume_controller.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';

@@ -181,23 +181,6 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
               ),
             ),
           ),
-          Visibility(
-            visible: Platform.isWindows || Platform.isLinux || Platform.isMacOS,
-            child: SettingsCard(
-              child: Column(
-                children: [
-                  Obx(
-                    () => SettingsSwitch(
-                      value: AppSettingsController.instance.windowMaxAuto.value,
-                      title: "记忆窗口最大化",
-                      subtitle: "测试性功能,副屏可能存在未知问题",
-                      onChanged: controller.setWindowMaxAuto,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
           Padding(
             padding: AppStyle.edgeInsetsA12.copyWith(top: 24),
             child: Text(

@@ -317,23 +317,6 @@ extension AppSettingsControllerSettingGen on AppSettingsController {
     pipHideDanmu.value = LocalStorageService.instance.getValue(kPipHideDanmu, true);
   }
 
-  void setWindowMaxAuto(bool e) {
-    windowMaxAuto.value = e;
-    LocalStorageService.instance.setValue(kWindowMaxAuto, e);
-  }
-
-  void getWindowMaxAuto() {
-    windowMaxAuto.value = LocalStorageService.instance.getValue(kWindowMaxAuto, false);
-  }
-
-  void setWindowMaxState(bool e) {
-    windowMaxState.value = e;
-    LocalStorageService.instance.setValue(kWindowMaxState, e);
-  }
-
-  void getWindowMaxState() {
-    windowMaxState.value = LocalStorageService.instance.getValue(kWindowMaxState, false);
-  }
 
   void setWindowPipX(double e) {
     windowPipX.value = e;

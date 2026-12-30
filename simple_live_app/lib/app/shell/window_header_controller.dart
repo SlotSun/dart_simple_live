@@ -15,6 +15,17 @@ class WindowHeaderController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    curWindow.addListener(
+      (event) async {
+        switch (event) {
+          case WindowResizedEvent():
+            syncMaximizedState();
+            break;
+          default:
+            break;
+        }
+      },
+    );
     syncMaximizedState();
   }
 
@@ -36,7 +47,9 @@ class WindowHeaderController extends GetxController {
 
   void syncMaximizedState() {
     try {
-      isMaximized.value = curWindow.isMaximized;
+      if (isMaximized.value != curWindow.isMaximized) {
+        isMaximized.value = curWindow.isMaximized;
+      }
     } catch (_) {}
   }
 
