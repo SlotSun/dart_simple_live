@@ -4,7 +4,7 @@ publish_to: none
 description: "Slive APP"
 environment: 
   sdk: '>=3.0.5 <4.0.0'
-  flutter: 3.50.3
+  flutter: 3.50.4
 dependencies: 
   flutter: 
     sdk: flutter
@@ -97,12 +97,12 @@ dependencies:
   media_kit:
     git:
       url: https://github.com/SlotSun/media-kit.git
-      ref: 5b2ba6cbacf68ae7a7d57741b62a618a006869d8
+      ref: d69029aa475f40ab9bd3c10162de5d2da2068e5c
       path: ./media_kit
   media_kit_video:
     git:
       url: https://github.com/SlotSun/media-kit.git
-      ref: 5b2ba6cbacf68ae7a7d57741b62a618a006869d8
+      ref: d69029aa475f40ab9bd3c10162de5d2da2068e5c
       path: ./media_kit_video
 
 dependency_overrides:
