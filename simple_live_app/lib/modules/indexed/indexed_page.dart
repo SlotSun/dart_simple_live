@@ -30,6 +30,7 @@ class IndexedPage extends GetView<IndexedController> {
                 () => AnimatedSize(
                   duration: Duration(milliseconds: 250),
                   curve: Curves.easeInOut,
+                  alignment: Alignment.centerLeft,
                   child: Visibility(
                     visible: orientation == Orientation.landscape && !AppSettingsController.instance.isLive.value,
                     child: NavigationRail(
@@ -54,11 +55,8 @@ class IndexedPage extends GetView<IndexedController> {
                   () => Container(
                     decoration: BoxDecoration(
                       border: Border(
-                        left: orientation == Orientation.landscape
-                            ? BorderSide(
-                                color: Colors.grey.withAlpha(50),
-                                width: 1,
-                              )
+                        left: orientation == Orientation.landscape && !AppSettingsController.instance.isLive.value
+                            ? BorderSide(color: Colors.grey.withAlpha(50), width: 1)
                             : BorderSide.none,
                       ),
                     ),
